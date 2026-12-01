@@ -86,6 +86,7 @@ export default function DealerCard({
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-bold text-on-surface">{dealer.shopName}</p>
             <p className="truncate text-xs text-on-surface-variant">{dealer.ownerName}</p>
+            {dealer.status && <p className="mt-1 text-xs font-semibold text-primary">{dealer.status}</p>}
           </div>
         </div>
 

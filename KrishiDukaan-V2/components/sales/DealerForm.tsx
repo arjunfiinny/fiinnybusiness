@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { X, LocateFixed, CheckCircle, AlertCircle, Loader2 } from 'lucide-react';
 import { getUserLocation } from '../../app/utils/geolocation';
 import type { Dealer, DealerInput } from '../../app/sales/dealers/dealers-service';
+import { DEALER_STATUSES, normalizeDealerStatus } from '../../app/sales/dealers/dealer-status';
 
 interface DealerFormProps {
   open: boolean;
@@ -18,6 +19,7 @@ const EMPTY: DealerInput = {
   phone: '',
   address: '',
   geo: null,
+  status: 'Pitching',
 };
 
 export default function DealerForm({ open, initial, onClose, onSubmit }: DealerFormProps) {
@@ -38,6 +40,7 @@ export default function DealerForm({ open, initial, onClose, onSubmit }: DealerF
           geo: initial.geo
             ? { lat: initial.geo.latitude, lng: initial.geo.longitude }
             : null,
+          status: initial.status ?? 'Pitching',
         });
         setGeoStatus(initial.geo ? 'ok' : 'idle');
       } else {
@@ -73,6 +76,8 @@ export default function DealerForm({ open, initial, onClose, onSubmit }: DealerF
       return 'Enter a valid 10-digit phone number.';
     if (!form.address.trim()) return 'Address is required.';
     if (!form.geo) return 'Location is required. Tap "Use Current Location".';
+    if (!initial && (!normalizeDealerStatus(form.status) || normalizeDealerStatus(form.status).length > 50))
+      return 'Enter a dealer status of up to 50 characters.';
     return '';
   };
 
@@ -183,6 +188,22 @@ export default function DealerForm({ open, initial, onClose, onSubmit }: DealerF
               className="w-full resize-none rounded-xl border border-outline/30 bg-surface-container-low px-4 py-3 text-sm text-on-surface placeholder-outline focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
             />
           </div>
+
+          {/* Initial status */}
+          {!isEdit && (
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
+                Dealer Status <span className="text-red-500">*</span>
+              </label>
+              <input list="dealer-create-statuses" maxLength={50} value={form.status ?? ''}
+                onChange={(e) => set('status', e.target.value)}
+                placeholder="Choose or type a status"
+                className="w-full rounded-xl border border-outline/30 bg-surface-container-low px-4 py-3 text-sm text-on-surface" />
+              <datalist id="dealer-create-statuses">
+                {DEALER_STATUSES.map((choice) => <option key={choice} value={choice} />)}
+              </datalist>
+            </div>
+          )}
 
           {/* Location */}
           <div>
