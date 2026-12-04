@@ -8,7 +8,7 @@ import {
   DEFAULT_CONFIG as C, canCancelAt, courierBlocker, delhiveryStage, nextPickupDate, orderStatusFor, packKg,
   parcelKg, parseConfig, parseCustomerAddress, rankQuotes, readSellerPlace, shiprocketStage, shouldApply,
   withinReassignCap, shouldSimulate, orderDropPlace, sellerCourierShare, type Quote,
-  delhiveryRejection, shiprocketQuoteProblem,
+  delhiveryRejection, shiprocketQuoteProblem, cleanAddressLine, pickupLine, pickupFingerprint,
   isWalletEmptyError, bookingFailureRetryable, nextBookingRetry, bookingDue, BOOKING_RETRY_DELAYS_MS,
 } from "../../functions/src/shipping/pure";
 
@@ -164,5 +164,28 @@ assert.equal(bookingDue({ stage: "booking", lockedAt: "2026-11-26T11:55:00Z" }, 
 assert.equal(bookingDue({ stage: "booking", lockedAt: "2026-11-26T11:40:00Z" }, t0, 600_000), true);  // stale lock
 assert.equal(bookingDue({ stage: "booked" }, t0, 600_000), false);
 assert.equal(bookingDue({ stage: "self" }, t0, 600_000), false);
+
+// ── Addresses sent to couriers (Dec 2026 Shiprocket invoice) ──
+// The seller's line1 had been filled from a map pin with a Google Plus Code.
+const kajla = readSellerPlace({ address: { line1: "QR75+PM6, Kajla, Maharashtra 431213", city: "Kajla", state: "Maharashtra", pincode: "431213" } });
+assert.equal(kajla.line, "Kajla, Maharashtra 431213");
+assert.equal(cleanAddressLine("7JCMQR75+PM6 Main Road, Kajla"), "Main Road, Kajla");
+assert.equal(cleanAddressLine("QR75+PM6"), "");
+assert.equal(pickupLine({ line: "QR75+PM6", city: "Kajla", state: "Maharashtra", pincode: "431213" }), "Kajla, Maharashtra, 431213");
+assert.equal(pickupLine({ line: "Shop 4, Main Road", city: "Kajla", state: "MH", pincode: "431213" }), "Shop 4, Main Road");
+// Ordinary addresses (and "+91" style text) are left alone.
+assert.equal(cleanAddressLine("Gat No. 12+3, Near Bus Stand"), "Gat No. 12+3, Near Bus Stand");
+// The customer typed the same text as house and area: printed once.
+const sira = orderDropPlace({ deliveryAddress: {
+  house: "Sharada hospital.NH4 road. Sira town.", area: "Sharada hospital.NH4 road. Sira town.",
+  city: "Tumkur", state: "Karnataka", pincode: "572137" } });
+assert.equal(sira.line, "Sharada hospital.NH4 road. Sira town.");
+assert.equal(orderDropPlace({ deliveryAddress: { house: "12, MG Road", area: "mg road", landmark: "Temple", pincode: "411001" } }).line,
+  "12, MG Road, Near Temple");
+// A corrected address gets a new pickup; the same address keeps it.
+const a = { name: "Shop", line: "Kajla, Maharashtra 431213", city: "Kajla", state: "Maharashtra", pincode: "431213" };
+assert.equal(pickupFingerprint(a), pickupFingerprint({ ...a, line: "kajla,  maharashtra 431213" }));
+assert.notEqual(pickupFingerprint(a), pickupFingerprint({ ...a, line: "Shop 4, Main Road, Kajla" }));
+assert.match(pickupFingerprint(a), /^[0-9A-Z]{6}$/);
 
 console.log("shipping: all passed");

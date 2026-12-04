@@ -134,6 +134,57 @@ const PIN = /\b[1-9]\d{5}\b/;
 
 export const validPin = (v: unknown) => /^[1-9]\d{5}$/.test(String(v ?? "").trim());
 
+/**
+ * A Google Plus Code such as "QR75+PM6" (or "7JCMQR75+PM6"). Google's
+ * reverse geocoding returns one as the first "address" in villages without
+ * street data, and the profile forms used to save it as the shop's address
+ * line, so couriers printed "QR75+PM6, Kajla" as the pickup (Dec 2026).
+ */
+const PLUS_CODE = /(?:^|[\s,])(?:[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{2,3})(?=$|[\s,])/gi;
+
+const segmentKey = (s: string) => s.toLowerCase().replace(/[^a-z0-9ऀ-ॿ]+/g, "");
+
+/**
+ * An address line as a courier should print it: Plus Codes removed, and a
+ * part typed twice (e.g. the same text in "house" and "area": "Sharada
+ * hospital NH4 road, Sharada hospital NH4 road") kept once.
+ */
+export function cleanAddressLine(raw: unknown): string {
+  const text = String(raw ?? "").replace(PLUS_CODE, " ").replace(/\s+/g, " ").trim();
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of text.split(",")) {
+    const t = part.trim().replace(/^[.\-\s]+|[\s]+$/g, "");
+    const k = segmentKey(t);
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    out.push(t);
+  }
+  return out.join(", ");
+}
+
+/**
+ * The pickup's street line for a courier: cleaned, and when that leaves too
+ * little (Shiprocket wants 10+ characters; a Plus Code alone leaves nothing)
+ * filled out with city, state and pincode.
+ */
+export function pickupLine(p: { line: string; city: string; state: string; pincode: string }): string {
+  const line = cleanAddressLine(p.line);
+  if (line.length >= 10) return line;
+  return cleanAddressLine([line, p.city, p.state, p.pincode].filter(Boolean).join(", "));
+}
+
+/**
+ * What a courier pickup was registered with. Couriers keep a pickup's address
+ * under its name, so a changed address needs a new name (see carriers.ts).
+ */
+export function pickupFingerprint(p: { name?: unknown; line: string; city: string; state: string; pincode: string }): string {
+  const text = [p.name, p.line, p.city, p.state, p.pincode].map((x) => segmentKey(String(x ?? ""))).join("|");
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619) >>> 0;
+  return h.toString(36).padStart(7, "0").slice(-6).toUpperCase();
+}
+
 export interface Place { line: string; city: string; state: string; pincode: string }
 
 /** Orders store the address as a map (app) or joined text (website). */
@@ -176,14 +227,15 @@ export function orderDropPlace(o: Record<string, unknown>): Place {
       const parts = [a.house, a.area, a.landmark ? `Near ${String(a.landmark).trim()}` : ""]
         .map((x) => String(x ?? "").trim()).filter(Boolean);
       return {
-        line: parts.join(", "),
+        line: cleanAddressLine(parts.join(", ")),
         city: String(a.city ?? a.district ?? "").trim(),
         state: String(o.customerDeliveryState ?? "").trim() || String(a.state ?? "").trim(),
         pincode: pin,
       };
     }
   }
-  return parseCustomerAddress(o.customerAddress, o.customerDeliveryState);
+  const place = parseCustomerAddress(o.customerAddress, o.customerDeliveryState);
+  return { ...place, line: cleanAddressLine(place.line) };
 }
 
 /**
@@ -218,7 +270,7 @@ export function readSellerPlace(d: Record<string, unknown>): Place {
   const text = isMap ? "" : String(addr ?? "");
   const pin = String(a.pincode ?? d.pincode ?? "").trim();
   return {
-    line: String(a.line1 ?? a.address ?? text ?? "").trim(),
+    line: cleanAddressLine(a.line1 ?? a.address ?? text ?? ""),
     city: String(a.city ?? d.city ?? "").trim(),
     state: String(a.state ?? d.state ?? "").trim(),
     pincode: validPin(pin) ? pin : text.match(PIN)?.[0] ?? "",

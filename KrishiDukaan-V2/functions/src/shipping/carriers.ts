@@ -5,6 +5,7 @@ import {
   delhiveryStage, nextPickupDate, shiprocketStage, trackingUrlFor,
   type CarrierId, type OrderItemLike, type Place, type Quote, type Stage, itemQty,
   delhiveryRejection, shiprocketQuoteProblem,
+  pickupFingerprint, pickupLine,
 } from "./pure";
 
 /**
@@ -79,21 +80,25 @@ async function delhiveryQuotes(pickupPin: string, dropPin: string, kg: number): 
 
 async function ensureDelhiveryWarehouse(p: Pickup): Promise<string> {
   const ref = admin.firestore().collection("courierPickups").doc(p.phoneKey);
-  const name = String((await ref.get()).data()?.delhiveryName ?? "");
-  if (name) return name;
-  const created = `KD-${p.phoneKey}`;
+  const saved = (await ref.get()).data() ?? {};
+  const print = pickupFingerprint(p);
+  // Reuse the warehouse only if it was registered with today's address: an
+  // address the seller has since corrected must reach Delhivery too.
+  if (saved.delhiveryName && saved.delhiveryFor === print) return String(saved.delhiveryName);
+  const created = saved.delhiveryName ? `KD-${p.phoneKey}-${print}` : `KD-${p.phoneKey}`;
+  const address = pickupLine(p);
   const r = await http(`${DELHIVERY}/api/backend/clientwarehouse/create/`, {
     method: "POST",
     headers: { ...dlvHeaders(), "Content-Type": "application/json" },
     body: JSON.stringify({
-      name: created, registered_name: p.name, phone: p.phone, email: "", address: p.line, city: p.city,
-      pin: p.pincode, country: "India", return_address: p.line, return_city: p.city, return_pin: p.pincode,
+      name: created, registered_name: p.name, phone: p.phone, email: "", address, city: p.city,
+      pin: p.pincode, country: "India", return_address: address, return_city: p.city, return_pin: p.pincode,
       return_state: p.state, return_country: "India",
     }),
   });
   // "already exists" still means the name is usable.
   if (r.status >= 400 && !/already exist/i.test(r.text)) throw new Error(`Delhivery warehouse: ${r.text.slice(0, 200)}`);
-  await ref.set({ delhiveryName: created, updatedAt: new Date().toISOString() }, { merge: true });
+  await ref.set({ delhiveryName: created, delhiveryFor: print, delhiveryAddress: address, updatedAt: new Date().toISOString() }, { merge: true });
   return created;
 }
 
@@ -199,20 +204,25 @@ async function shiprocketQuotes(pickupPin: string, dropPin: string, kg: number, 
 
 async function ensureShiprocketPickup(p: Pickup): Promise<string> {
   const ref = admin.firestore().collection("courierPickups").doc(p.phoneKey);
-  const name = String((await ref.get()).data()?.shiprocketName ?? "");
-  if (name) return name;
-  const created = `KD${p.phoneKey}`;
+  const saved = (await ref.get()).data() ?? {};
+  const print = pickupFingerprint(p);
+  // Shiprocket keeps a pickup's address under its name, and the first one
+  // registered used to be reused forever, so a corrected shop address never
+  // reached the label. A changed address gets a new pickup name.
+  if (saved.shiprocketName && saved.shiprocketFor === print) return String(saved.shiprocketName);
+  const created = saved.shiprocketName ? `KD${p.phoneKey}-${print}` : `KD${p.phoneKey}`;
+  const address = pickupLine(p);
   const r = await http(`${SHIPROCKET}/settings/company/addpickup`, {
     method: "POST",
     headers: await srHeaders(),
     body: JSON.stringify({
       pickup_location: created, name: p.name, email: "support@krishidukan.com", phone: p.phone,
-      address: p.line.length >= 10 ? p.line : `${p.line}, ${p.city}`, city: p.city, state: p.state,
+      address, city: p.city, state: p.state,
       country: "India", pin_code: p.pincode,
     }),
   });
   if (r.status >= 400 && !/already/i.test(r.text)) throw new Error(`Shiprocket pickup: ${r.text.slice(0, 200)}`);
-  await ref.set({ shiprocketName: created, updatedAt: new Date().toISOString() }, { merge: true });
+  await ref.set({ shiprocketName: created, shiprocketFor: print, shiprocketAddress: address, updatedAt: new Date().toISOString() }, { merge: true });
   return created;
 }
 
