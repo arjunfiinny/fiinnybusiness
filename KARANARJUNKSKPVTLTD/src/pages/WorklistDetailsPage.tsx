@@ -2656,25 +2656,24 @@ export default function WorklistDetailsPage() {
                                                                                     </button>
                                                                                 )
                                                                             )}
-                                                                            {isViewOnly ? (
-                                                                                <button className="btn btn-secondary"
-                                                                                    onClick={() => tenantId && printB2BInvoice(so.id, tenantId)}
-                                                                                    style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', padding: '0.38rem 0.85rem', fontSize: '0.8rem' }}>
-                                                                                    <Printer size={13} /> Print Invoice
-                                                                                </button>
-                                                                            ) : locked ? (
+                                                                            <button className="btn btn-secondary"
+                                                                                onClick={() => tenantId && printB2BInvoice(so.id, tenantId)}
+                                                                                style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', padding: '0.38rem 0.85rem', fontSize: '0.8rem' }}>
+                                                                                <Printer size={13} /> Print Invoice
+                                                                            </button>
+                                                                            {!isViewOnly && (locked ? (
                                                                                 <button className="btn btn-secondary"
                                                                                     onClick={() => navigate(`/b2b-invoice?orderId=${so.id}&retailerId=${id}`)}
                                                                                     style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', padding: '0.38rem 0.85rem', fontSize: '0.8rem' }}>
-                                                                                    <Printer size={13} /> View Invoice
+                                                                                    <FileText size={13} /> View Invoice
                                                                                 </button>
                                                                             ) : (
                                                                                 <button className="btn btn-secondary"
                                                                                     onClick={() => navigate(`/b2b-invoice?orderId=${so.id}&retailerId=${id}`)}
                                                                                     style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', padding: '0.38rem 0.85rem', fontSize: '0.8rem' }}>
-                                                                                    <Printer size={13} /> View / Edit Invoice
+                                                                                    <FilePen size={13} /> View / Edit Invoice
                                                                                 </button>
-                                                                            )}
+                                                                            ))}
                                                                             {!isViewOnly && can('worklist.retailerProfile.b2bOrders.editOrder') && locked && (
                                                                                 <button className="btn btn-secondary"
                                                                                     onClick={() => handleUnlockOrder(so.id)}

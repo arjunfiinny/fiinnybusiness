@@ -568,28 +568,22 @@ export default function B2BInvoiceWorklistPage() {
                                             <TrackingBadge status={o.status} />
                                         </td>
                                         <td style={{ padding: '0.85rem 1rem', textAlign: 'center' }}>
-                                            {isSales ? (
+                                            <div style={{ display: 'inline-flex', gap: '0.4rem' }}>
                                                 <button
                                                     onClick={() => tenantId && printB2BInvoice(o.id, tenantId)}
                                                     title="Print invoice"
                                                     style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', padding: '0.3rem 0.75rem', background: 'rgba(16,185,129,0.1)', color: '#10b981', border: '1px solid rgba(16,185,129,0.25)', borderRadius: '8px', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600, fontFamily: 'inherit' }}>
-                                                    <Printer size={13} /> Print Invoice
+                                                    <Printer size={13} /> Print
                                                 </button>
-                                            ) : isOrderLocked(o) ? (
-                                                <button
-                                                    onClick={() => navigate(`/b2b-invoice?orderId=${o.id}${o.retailerId ? `&retailerId=${o.retailerId}` : ''}`)}
-                                                    title="Order locked — view only until Delivered or manually unlocked"
-                                                    style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', padding: '0.3rem 0.75rem', background: 'rgba(245,158,11,0.1)', color: '#f59e0b', border: '1px solid rgba(245,158,11,0.25)', borderRadius: '8px', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600, fontFamily: 'inherit' }}>
-                                                    <Lock size={13} /> View Invoice
-                                                </button>
-                                            ) : (
-                                                <button
-                                                    onClick={() => navigate(`/b2b-invoice?orderId=${o.id}${o.retailerId ? `&retailerId=${o.retailerId}` : ''}`)}
-                                                    title="View / Edit invoice"
-                                                    style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', padding: '0.3rem 0.75rem', background: 'rgba(16,185,129,0.1)', color: '#10b981', border: '1px solid rgba(16,185,129,0.25)', borderRadius: '8px', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600, fontFamily: 'inherit' }}>
-                                                    <Printer size={13} /> View / Edit
-                                                </button>
-                                            )}
+                                                {!isSales && (
+                                                    <button
+                                                        onClick={() => navigate(`/b2b-invoice?orderId=${o.id}${o.retailerId ? `&retailerId=${o.retailerId}` : ''}`)}
+                                                        title={isOrderLocked(o) ? 'Order locked — view only until Delivered or manually unlocked' : 'View / Edit invoice'}
+                                                        style={{ display: 'inline-flex', alignItems: 'center', gap: '0.3rem', padding: '0.3rem 0.75rem', background: isOrderLocked(o) ? 'rgba(245,158,11,0.1)' : 'rgba(99,102,241,0.1)', color: isOrderLocked(o) ? '#f59e0b' : '#818cf8', border: `1px solid ${isOrderLocked(o) ? 'rgba(245,158,11,0.25)' : 'rgba(99,102,241,0.25)'}`, borderRadius: '8px', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600, fontFamily: 'inherit' }}>
+                                                        {isOrderLocked(o) ? <><Lock size={13} /> View</> : <><FileText size={13} /> Edit</>}
+                                                    </button>
+                                                )}
+                                            </div>
                                         </td>
                                     </tr>
                                 );
