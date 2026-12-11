@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { collection, getDocs, doc, getDoc, updateDoc, setDoc, deleteDoc, serverTimestamp, query, orderBy, where } from 'firebase/firestore';
 import { initializeApp, deleteApp } from "firebase/app";
 import { getAuth, createUserWithEmailAndPassword } from 'firebase/auth';
@@ -6,7 +6,7 @@ import { firebaseConfig, db } from '../firebase';
 import { getTenantCollection } from '../utils/tenantPath';
 import { functionUrl } from '../utils/functionsUrl';
 import { logAudit } from '../utils/auditLog';
-import { Shield, ShieldAlert, UserCog, UserPlus, Loader2, Mail, Lock, User as UserIcon, Edit2, Trash2, X, Save, Store, Factory, Trash, KeyRound, Eye, EyeOff, AlertCircle } from 'lucide-react';
+import { Shield, ShieldAlert, UserCog, UserPlus, Loader2, Mail, Lock, User as UserIcon, Edit2, Trash2, X, Save, Store, Factory, Trash, KeyRound, Eye, EyeOff, AlertCircle, Search } from 'lucide-react';
 import RecentlyDeletedPage from './RecentlyDeletedPage';
 import { useAuth } from '../contexts/AuthContext';
 import type { UserRole } from '../contexts/AuthContext';
@@ -48,6 +48,10 @@ export default function AdminPage() {
 
     // Invite Retailer States
     const [retailers, setRetailers] = useState<any[]>([]);
+    const [retailerComboText, setRetailerComboText] = useState('');
+    const [retailerDropdownOpen, setRetailerDropdownOpen] = useState(false);
+    const retailerComboRef = useRef<HTMLDivElement>(null);
+    const [invitedSearch, setInvitedSearch] = useState('');
     const [inviteRetailerEmail, setInviteRetailerEmail] = useState('');
     const [inviteRetailerPassword, setInviteRetailerPassword] = useState('');
     const [inviteRetailerId, setInviteRetailerId] = useState('');
@@ -384,7 +388,10 @@ export default function AdminPage() {
             // target's tenant and applies the password via the Admin SDK — the
             // password never touches Firestore and is not logged.
             const idToken = await currentUser.getIdToken();
-            const res = await fetch(functionUrl('resetTenantUserPassword'), {
+            const endpoint = import.meta.env.VITE_USE_EMULATOR === 'true'
+                ? functionUrl('resetTenantUserPassword')
+                : '/api/users/reset-password';
+            const res = await fetch(endpoint, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${idToken}` },
                 body: JSON.stringify({ targetUid: editUserForm.id, newPassword: resetPassword }),
@@ -587,9 +594,6 @@ export default function AdminPage() {
                                     <option value="analyst">{t('admin.role_analyst')}</option>
                                     <option value="admin">{t('admin.role_admin')}</option>
                                     <option value="sales">Sales</option>
-                                    <option value="retailer">Retailer</option>
-                                    <option value="manufacturer">Manufacturer</option>
-                                    <option value="customer">Customer</option>
                                     {customRoles.length > 0 && (
                                         <optgroup label="Custom Roles">
                                             {customRoles.map(r => <option key={r.id} value={r.id}>{r.label}</option>)}
@@ -669,23 +673,75 @@ export default function AdminPage() {
                         <form onSubmit={handleInviteRetailer}>
                             <div className="input-group" style={{ marginBottom: '1rem' }}>
                                 <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                    Select Retailer *
+                                    Retailer *
                                     {selectedRetailerAlreadyInvited && (
                                         <span style={{ fontSize: '0.74rem', padding: '0.1rem 0.5rem', borderRadius: '6px', background: 'hsla(38, 92%, 50%, 0.1)', color: 'hsla(38, 92%, 45%, 1)', border: '1px solid hsla(38, 92%, 50%, 0.35)', fontWeight: 600 }}>
                                             Already invited
                                         </span>
                                     )}
                                 </label>
-                                <div style={{ position: 'relative' }}>
-                                    <Store size={18} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)', pointerEvents: 'none' }} />
-                                    <select required className="input-field" value={inviteRetailerId} onChange={e => setInviteRetailerId(e.target.value)} style={{ appearance: 'auto', paddingLeft: '2.75rem', borderColor: selectedRetailerAlreadyInvited ? 'hsla(38, 92%, 50%, 0.5)' : undefined }}>
-                                        <option value="">-- Choose Retailer --</option>
-                                        {retailers.map(r => (
-                                            <option key={r.id} value={r.id}>
-                                                {r.name}{(r.atPost || r.location) ? ` — ${r.atPost || r.location}` : ''}{alreadyInvitedRetailerIds.has(r.id) ? ' ✓ Invited' : ''}
-                                            </option>
-                                        ))}
-                                    </select>
+                                {/* Combobox — type to filter, click to select */}
+                                <div ref={retailerComboRef} style={{ position: 'relative' }}>
+                                    <Store size={16} style={{ position: 'absolute', left: '0.9rem', top: '50%', transform: 'translateY(-50%)', color: inviteRetailerId ? 'var(--primary-light)' : 'var(--text-tertiary)', pointerEvents: 'none', zIndex: 1 }} />
+                                    <input
+                                        type="text"
+                                        className="input-field"
+                                        placeholder="Type retailer name to search…"
+                                        value={retailerComboText}
+                                        autoComplete="off"
+                                        onFocus={() => setRetailerDropdownOpen(true)}
+                                        onChange={e => {
+                                            setRetailerComboText(e.target.value);
+                                            setInviteRetailerId('');
+                                            setRetailerDropdownOpen(true);
+                                        }}
+                                        onBlur={() => setTimeout(() => setRetailerDropdownOpen(false), 150)}
+                                        style={{ paddingLeft: '2.5rem', paddingRight: inviteRetailerId ? '2.5rem' : undefined, margin: 0, borderColor: selectedRetailerAlreadyInvited ? 'hsla(38, 92%, 50%, 0.5)' : inviteRetailerId ? 'var(--primary-light)' : undefined }}
+                                    />
+                                    {inviteRetailerId && (
+                                        <button type="button" onClick={() => { setInviteRetailerId(''); setRetailerComboText(''); }} title="Clear selection"
+                                            style={{ position: 'absolute', right: '0.75rem', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text-tertiary)', padding: 0, display: 'flex', alignItems: 'center' }}>
+                                            <X size={15} />
+                                        </button>
+                                    )}
+                                    {retailerDropdownOpen && (
+                                        <div style={{ position: 'absolute', top: 'calc(100% + 4px)', left: 0, right: 0, background: 'var(--surface-raised)', border: '1px solid var(--surface-border)', borderRadius: '10px', boxShadow: '0 8px 24px rgba(0,0,0,0.15)', zIndex: 100, maxHeight: '240px', overflowY: 'auto' }}>
+                                            {(() => {
+                                                const opts = retailers
+                                                    .filter(r => r.channel !== 'pos')
+                                                    .filter(r => !retailerComboText || (r.name || '').toLowerCase().includes(retailerComboText.toLowerCase()) || (r.atPost || r.location || '').toLowerCase().includes(retailerComboText.toLowerCase()));
+                                                if (opts.length === 0) return (
+                                                    <div style={{ padding: '0.9rem 1rem', color: 'var(--text-tertiary)', fontSize: '0.875rem' }}>No retailers found</div>
+                                                );
+                                                return opts.map(r => {
+                                                    const loc = r.atPost || r.location || '';
+                                                    const invited = alreadyInvitedRetailerIds.has(r.id);
+                                                    return (
+                                                        <button key={r.id} type="button"
+                                                            onMouseDown={() => {
+                                                                setInviteRetailerId(r.id);
+                                                                setRetailerComboText(r.name + (loc ? ` — ${loc}` : ''));
+                                                                setRetailerDropdownOpen(false);
+                                                            }}
+                                                            style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', padding: '0.65rem 1rem', background: 'none', border: 'none', borderBottom: '1px solid var(--surface-border)', cursor: 'pointer', textAlign: 'left', gap: '0.75rem', fontFamily: 'inherit' }}
+                                                            onMouseOver={e => (e.currentTarget.style.background = 'var(--surface-base)')}
+                                                            onMouseOut={e => (e.currentTarget.style.background = 'none')}
+                                                        >
+                                                            <div>
+                                                                <div style={{ fontWeight: 600, fontSize: '0.9rem', color: 'var(--text-primary)' }}>{r.name}</div>
+                                                                {loc && <div style={{ fontSize: '0.78rem', color: 'var(--text-tertiary)', marginTop: '1px' }}>{loc}</div>}
+                                                            </div>
+                                                            {invited && (
+                                                                <span style={{ fontSize: '0.7rem', padding: '0.1rem 0.45rem', borderRadius: '6px', background: 'hsla(38, 92%, 50%, 0.1)', color: 'hsla(38, 92%, 45%, 1)', border: '1px solid hsla(38, 92%, 50%, 0.3)', fontWeight: 700, whiteSpace: 'nowrap', flexShrink: 0 }}>
+                                                                    ✓ Invited
+                                                                </span>
+                                                            )}
+                                                        </button>
+                                                    );
+                                                });
+                                            })()}
+                                        </div>
+                                    )}
                                 </div>
                                 {selectedRetailerAlreadyInvited && (
                                     <p style={{ margin: '0.35rem 0 0 0', fontSize: '0.8rem', color: 'hsla(38, 92%, 45%, 1)' }}>
@@ -730,6 +786,19 @@ export default function AdminPage() {
                                 </span>
                             )}
                         </h3>
+                        {!loading && invitedRetailerUsers.length > 0 && (
+                            <div style={{ position: 'relative', marginBottom: '1rem' }}>
+                                <Search size={16} style={{ position: 'absolute', left: '0.9rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-tertiary)', pointerEvents: 'none' }} />
+                                <input
+                                    type="text"
+                                    className="input-field"
+                                    placeholder="Search by retailer name or email…"
+                                    value={invitedSearch}
+                                    onChange={e => setInvitedSearch(e.target.value)}
+                                    style={{ paddingLeft: '2.5rem', margin: 0 }}
+                                />
+                            </div>
+                        )}
                         {loading ? (
                             <div style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--text-secondary)', fontSize: '0.9rem' }}>Loading...</div>
                         ) : invitedRetailerUsers.length === 0 ? (
@@ -744,7 +813,11 @@ export default function AdminPage() {
                                     <span style={{ textAlign: 'center' }}>Status</span>
                                     <span style={{ textAlign: 'right' }}>Actions</span>
                                 </div>
-                                {invitedRetailerUsers.map((u: any) => {
+                                {invitedRetailerUsers.filter((u: any) => {
+                                    if (!invitedSearch) return true;
+                                    const q = invitedSearch.toLowerCase();
+                                    return (u.name || '').toLowerCase().includes(q) || (u.email || '').toLowerCase().includes(q);
+                                }).map((u: any) => {
                                     const linkedRetailer = retailers.find(r => r.id === u.linkedId);
                                     return (
                                         <div key={u.id} style={{ display: 'grid', gridTemplateColumns: '1fr 1.4fr auto auto', gap: '1rem', alignItems: 'center', padding: '0.9rem 1rem', background: 'var(--surface-base)', border: '1px solid var(--surface-border)', borderRadius: '10px' }}>
@@ -907,7 +980,7 @@ export default function AdminPage() {
                                 </tr>
                             </thead>
                             <tbody>
-                                {users.filter(u => {
+                                {users.filter(u => !['retailer', 'manufacturer', 'customer'].includes(u.role)).filter(u => {
                                     const q = staffSearch.toLowerCase();
                                     return !q || u.name?.toLowerCase().includes(q) || u.email?.toLowerCase().includes(q);
                                 }).map((user) => (
@@ -998,7 +1071,7 @@ export default function AdminPage() {
                                         </td>
                                     </tr>
                                 ))}
-                                {users.filter(u => { const q = staffSearch.toLowerCase(); return !q || u.name?.toLowerCase().includes(q) || u.email?.toLowerCase().includes(q); }).length === 0 && (
+                                {users.filter(u => !['retailer', 'manufacturer', 'customer'].includes(u.role)).filter(u => { const q = staffSearch.toLowerCase(); return !q || u.name?.toLowerCase().includes(q) || u.email?.toLowerCase().includes(q); }).length === 0 && (
                                     <tr>
                                         <td colSpan={5} style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-tertiary)', fontSize: '0.9rem' }}>
                                             No users match "{staffSearch}"

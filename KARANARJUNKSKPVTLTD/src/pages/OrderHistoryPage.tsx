@@ -376,7 +376,7 @@ export default function OrderHistoryPage({ fullWidth = false }: { fullWidth?: bo
                                                 >
                                                     <FileText size={13} /> Reprint
                                                 </button>
-                                                {isB2C(order) && !order.deleted && (
+                                                {!isB2BRow(order) && !order.deleted && (
                                                     <button
                                                         onClick={() => navigate(`/returns?orderId=${encodeURIComponent(order.id)}`)}
                                                         title="Sales Return / Credit Note"

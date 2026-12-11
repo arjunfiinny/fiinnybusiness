@@ -67,6 +67,7 @@ export function buildB2BInvoiceHtml(o: Record<string, any>, branding: Partial<In
   th { background: #f2f2f2; font-weight: 700; text-align: center; border: 1px solid #222; padding: 4px 5px; font-size: 0.82rem; }
   td { border: 1px solid #222; padding: 4px 5px; font-size: 0.82rem; }
   .label { font-weight: 700; font-size: 0.82rem; }
+  @page { size: A4; margin: 8mm; }
   @media print { body { margin: 0; } }
 </style>
 </head>
