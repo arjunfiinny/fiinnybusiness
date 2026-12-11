@@ -52,11 +52,41 @@ export default function OutstandingInvoice({ retailer, salesOrders, payments, or
     const { rows, orderOutstanding, accountOutstanding } = statement;
     // Without the payment history the account balance is unknown, so don't reconcile against it.
     const paymentsKnown = paymentsState === 'ready';
-    const difference = paymentsKnown ? statement.difference : 0;
     const netOutstanding = paymentsKnown ? accountOutstanding : orderOutstanding;
-    const differenceLabel = difference > 0
-        ? 'Less: payments received but not applied to these orders'
-        : 'Add: amount shown as paid on orders with no payment entry';
+
+    // Account-level lines between "Due on N orders" and the account balance.
+    // Each is a separate item (they never overlap): Due + Σ amount = Total Sales − Total Paid.
+    const adjustments: { key: string; label: string; detail?: string; amount: number }[] = [];
+    if (paymentsKnown) {
+        if (statement.returnCredit !== 0) {
+            adjustments.push({
+                key: 'returns',
+                label: 'Less: excess credit from sales returns',
+                detail: statement.returnCreditRows.map(r => `${r.orderNumber} ${money(r.amount)}`).join(' · '),
+                amount: -statement.returnCredit,
+            });
+        }
+        if (statement.overpaidCredit !== 0) {
+            adjustments.push({ key: 'overpaid', label: 'Less: paid beyond the order value on orders', amount: -statement.overpaidCredit });
+        }
+        if (statement.unappliedPayments !== 0) {
+            adjustments.push({
+                key: 'unapplied',
+                label: statement.unappliedPayments > 0
+                    ? 'Less: payments received but not applied to any order'
+                    : 'Add: amount shown as paid on orders with no payment entry',
+                amount: -statement.unappliedPayments,
+            });
+        }
+        if (statement.otherAdjustment !== 0) {
+            adjustments.push({ key: 'rounding', label: 'Rounding adjustment', amount: statement.otherAdjustment });
+        }
+    }
+    // Credit left on the account after every due is covered: kept on the
+    // account, never a refund (B2B returns and payments record no refunds).
+    const creditBalance = paymentsKnown ? statement.creditBalance : 0;
+    const CREDIT_LABEL = 'Credit balance held on account (not refunded)';
+    const signed = (n: number) => `${n < 0 ? '−' : '+'}${money(Math.abs(n))}`;
 
     const getEngineData = () => {
         const orders: any[] = rows.map(r => ({
@@ -70,9 +100,13 @@ export default function OutstandingInvoice({ retailer, salesOrders, payments, or
             quantity: `${formatOrderDate(r.date)}, billed ${money(r.total)}, paid ${money(r.paid)}`,
             unit: '',
         }));
-        // Keeps the printed total equal to the account balance on screen.
-        if (difference !== 0) {
-            orders.push({ productName: differenceLabel, amount: -difference, quantity: '', unit: '' });
+        // Keeps the printed total equal to TOTAL OUTSTANDING on screen: the same
+        // account-level lines, then any credit balance brought back to ₹0.
+        for (const a of adjustments) {
+            orders.push({ productName: a.detail ? `${a.label} (${a.detail})` : a.label, amount: a.amount, quantity: '', unit: '' });
+        }
+        if (creditBalance > 0) {
+            orders.push({ productName: CREDIT_LABEL, amount: creditBalance, quantity: '', unit: '' });
         }
         const today = new Date().toISOString().slice(0, 10).replace(/-/g, '');
         return { orders, retailer, isOutstanding: true, invoiceNumber: `STMT-${today}` };
@@ -165,7 +199,16 @@ export default function OutstandingInvoice({ retailer, salesOrders, payments, or
                 {notices}
                 <div style={{ textAlign: 'center', padding: '2rem', color: 'var(--text-tertiary)' }}>
                     {cleared ? (
-                        <p>🎉 No unpaid orders! All dues are cleared.</p>
+                        <>
+                            <p>🎉 No unpaid orders! All dues are cleared.</p>
+                            {creditBalance > 0 && (
+                                <p style={{ marginTop: '0.5rem', color: 'var(--text-secondary)' }}>
+                                    <strong style={{ color: '#38bdf8' }}>{money(creditBalance)}</strong> is held as credit on this account
+                                    {adjustments.length > 0 && <> ({adjustments.filter(a => a.amount < 0).map(a => `${a.label.replace(/^Less: /, '')} ${money(-a.amount)}`).join(', ')})</>}.
+                                    {' '}No refund has been recorded.
+                                </p>
+                            )}
+                        </>
                     ) : paymentsKnown && accountOutstanding > 0 ? (
                         <p>No sales order is marked unpaid, but the account balance shows <strong style={{ color: 'var(--danger)' }}>{money(accountOutstanding)}</strong> outstanding. Check this partner's payment entries.</p>
                     ) : (
@@ -216,16 +259,34 @@ export default function OutstandingInvoice({ retailer, salesOrders, payments, or
 
             {/* Total */}
             <div style={{ padding: '1.25rem 1.5rem', background: 'hsla(0, 84%, 60%, 0.08)', border: '1px solid hsla(0,84%,60%,0.3)', borderRadius: '12px', marginBottom: '1.5rem' }}>
-                {difference !== 0 && (
+                {adjustments.length > 0 && (
                     <>
                         <div style={summaryLine}><span>Due on {rows.length} order{rows.length !== 1 ? 's' : ''}</span><span>{money(orderOutstanding)}</span></div>
-                        <div style={summaryLine}><span>{differenceLabel}</span><span>{difference > 0 ? '−' : '+'}{money(Math.abs(difference))}</span></div>
+                        {adjustments.map(a => (
+                            <div key={a.key} style={summaryLine}>
+                                <span>
+                                    {a.label}
+                                    {a.detail && <span style={{ display: 'block', fontSize: '0.72rem', color: 'var(--text-tertiary)' }}>{a.detail}</span>}
+                                </span>
+                                <span style={{ whiteSpace: 'nowrap' }}>{signed(a.amount)}</span>
+                            </div>
+                        ))}
+                        {creditBalance > 0 && (
+                            <div style={{ ...summaryLine, paddingTop: '0.4rem', borderTop: '1px dashed var(--surface-border)', color: '#38bdf8', fontWeight: 600 }}>
+                                <span>{CREDIT_LABEL}</span><span style={{ whiteSpace: 'nowrap' }}>{money(creditBalance)}</span>
+                            </div>
+                        )}
                     </>
                 )}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap' }}>
                     <span style={{ fontSize: '1rem', color: 'var(--text-secondary)' }}>TOTAL OUTSTANDING</span>
                     <span style={{ fontSize: '1.75rem', fontWeight: 800, color: 'var(--danger)' }}>{money(netOutstanding)}</span>
                 </div>
+                {creditBalance > 0 && (
+                    <div style={{ marginTop: '0.5rem', fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
+                        The retailer is in credit by {money(creditBalance)}. It stays on the account and reduces what is owed on future orders. No refund has been recorded.
+                    </div>
+                )}
             </div>
 
             {/* Action Buttons */}
