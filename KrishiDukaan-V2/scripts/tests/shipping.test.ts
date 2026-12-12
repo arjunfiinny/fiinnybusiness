@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import {
   DEFAULT_CONFIG as C, canCancelAt, courierBlocker, delhiveryStage, nextPickupDate, orderStatusFor, packKg,
   parcelKg, parseConfig, parseCustomerAddress, rankQuotes, readSellerPlace, shiprocketStage, shouldApply,
-  withinReassignCap, shouldSimulate, orderDropPlace, sellerCourierShare, type Quote,
+  withinReassignCap, shouldSimulate, orderDropPlace, sellerCourierShare, webhookCarrier, type Quote,
   delhiveryRejection, shiprocketQuoteProblem, cleanAddressLine, pickupLine, pickupFingerprint,
   isWalletEmptyError, bookingFailureRetryable, nextBookingRetry, bookingDue, BOOKING_RETRY_DELAYS_MS,
 } from "../../functions/src/shipping/pure";
@@ -187,5 +187,19 @@ const a = { name: "Shop", line: "Kajla, Maharashtra 431213", city: "Kajla", stat
 assert.equal(pickupFingerprint(a), pickupFingerprint({ ...a, line: "kajla,  maharashtra 431213" }));
 assert.notEqual(pickupFingerprint(a), pickupFingerprint({ ...a, line: "Shop 4, Main Road, Kajla" }));
 assert.match(pickupFingerprint(a), /^[0-9A-Z]{6}$/);
+
+// Courier webhooks: Delhivery by query token, Shiprocket by header (its form bans "kr"/"sr" in URLs)
+const TOK = "t0k3n";
+assert.equal(webhookCarrier(TOK, { carrier: "delhivery", token: TOK }, {}), "delhivery");
+assert.equal(webhookCarrier(TOK, { carrier: "shiprocket", token: TOK }, {}), "shiprocket");
+assert.equal(webhookCarrier(TOK, {}, { "x-api-key": TOK }), "shiprocket");
+assert.equal(webhookCarrier(TOK, {}, { authorization: TOK }), "shiprocket");
+assert.equal(webhookCarrier(TOK, {}, { authorization: `Bearer ${TOK}` }), "shiprocket");
+assert.equal(webhookCarrier(TOK, { carrier: "delhivery" }, { "x-api-key": TOK }), "delhivery");
+assert.equal(webhookCarrier(TOK, { token: TOK }, {}), null);                     // query token, no carrier: unknown
+assert.equal(webhookCarrier(TOK, { carrier: "delhivery", token: "x" }, {}), null);
+assert.equal(webhookCarrier(TOK, {}, { "x-api-key": "wrong" }), null);
+assert.equal(webhookCarrier(TOK, {}, {}), null);
+assert.equal(webhookCarrier("", { carrier: "delhivery", token: "" }, { "x-api-key": "" }), null); // no token configured: closed
 
 console.log("shipping: all passed");

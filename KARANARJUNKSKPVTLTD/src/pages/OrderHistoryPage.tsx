@@ -15,6 +15,8 @@ import { salesInvoiceIso } from '../utils/billFigures';
 import { exportBillsZip } from '../utils/caExport';
 import { fetchInvoiceBranding } from '../services/invoiceTemplateService';
 import { logAudit } from '../utils/auditLog';
+import { b2bReturnedAmount } from '../utils/retailerFinancials';
+import B2BReturnModal from '../components/B2BReturnModal';
 
 type TypeFilter = 'all' | 'pos' | 'b2b';
 const isB2BRow = (o: { invoiceType?: string; orderNumber?: string }) => o.invoiceType === 'B2B_GST' || (o.orderNumber || '').startsWith('SO-');
@@ -81,7 +83,10 @@ function getAmount(order: SalesOrder): number {
 // reused here rather than re-derived, so Order History never disagrees with the
 // Invoices view for the same salesOrders document.
 function getPaymentStatus(order: SalesOrder): 'paid' | 'partial' | 'pending' {
-    const total = getAmount(order);
+    // B2B GST invoices are netted by their Sales Returns (credit notes), the
+    // same way the retailer profile computes their dues. 0 for POS bills, so
+    // their status is unchanged.
+    const total = Math.max(0, getAmount(order) - b2bReturnedAmount(order));
     const rawPaid = order.amountPaid ?? order.paidAmount;
     const paid = rawPaid !== undefined && rawPaid !== null
         ? Number(rawPaid) || 0
@@ -108,6 +113,10 @@ export default function OrderHistoryPage({ fullWidth = false }: { fullWidth?: bo
     const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
     const [showFilters, setShowFilters] = useState(false);
     const [exportProgress, setExportProgress] = useState<{ done: number; total: number } | null>(null);
+    // B2B GST invoice being returned (credit note). Same roles as the /returns
+    // route and the Firestore `returns` rule: admin / analyst.
+    const [b2bReturnInvoiceId, setB2bReturnInvoiceId] = useState<string | null>(null);
+    const canReturnB2B = userRole === 'admin' || userRole === 'analyst';
     const filtersActive = hasActiveBillFilters(billFilters) || payFilter !== 'all' || typeFilter !== 'all';
 
     useEffect(() => {
@@ -367,10 +376,19 @@ export default function OrderHistoryPage({ fullWidth = false }: { fullWidth?: bo
                                                 >
                                                     <FileText size={13} /> Reprint
                                                 </button>
-                                                {isB2C(order) && !order.deleted && (
+                                                {!isB2BRow(order) && !order.deleted && (
                                                     <button
                                                         onClick={() => navigate(`/returns?orderId=${encodeURIComponent(order.id)}`)}
                                                         title="Sales Return / Credit Note"
+                                                        style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', padding: '0.3rem 0.7rem', background: 'rgba(245,158,11,0.1)', color: '#f59e0b', border: '1px solid rgba(245,158,11,0.25)', borderRadius: '8px', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600, fontFamily: 'inherit' }}
+                                                    >
+                                                        <RotateCcw size={13} /> Return
+                                                    </button>
+                                                )}
+                                                {canReturnB2B && order.invoiceType === 'B2B_GST' && !order.deleted && order.status !== 'cancelled' && !!order.retailerId && (
+                                                    <button
+                                                        onClick={() => setB2bReturnInvoiceId(order.id)}
+                                                        title="B2B Sales Return / Credit Note"
                                                         style={{ display: 'flex', alignItems: 'center', gap: '0.25rem', padding: '0.3rem 0.7rem', background: 'rgba(245,158,11,0.1)', color: '#f59e0b', border: '1px solid rgba(245,158,11,0.25)', borderRadius: '8px', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600, fontFamily: 'inherit' }}
                                                     >
                                                         <RotateCcw size={13} /> Return
@@ -385,6 +403,9 @@ export default function OrderHistoryPage({ fullWidth = false }: { fullWidth?: bo
                     </tbody>
                 </table>
             </div>
+            {b2bReturnInvoiceId && (
+                <B2BReturnModal invoiceId={b2bReturnInvoiceId} onClose={() => setB2bReturnInvoiceId(null)} />
+            )}
         </div>
     );
 }
