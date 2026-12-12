@@ -32,7 +32,7 @@ import DispatchBoardPage from './DispatchBoardPage';
 // its own PurchaseOrderModal component and is unaffected by this change.
 // import PurchaseOrdersPage from './PurchaseOrdersPage';
 import B2BInvoiceWorklistPage from './B2BInvoiceWorklistPage';
-import { isLiveSalesOrder } from '../utils/retailerFinancials';
+import { isLiveSalesOrder, b2bReturnedAmount } from '../utils/retailerFinancials';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -497,7 +497,7 @@ function PartnersTab() {
                 });
 
                 // Group salesOrders by retailerId (include financial fields for outstanding calc).
-                type SOEntry = { invoiceDate?: string; status?: string; paymentStatus?: string; modeOfPayment?: string; dueDate?: string; grandTotal?: number; netAmount?: number; totalAmount?: number; amountPaid?: number; deleted?: boolean };
+                type SOEntry = { invoiceDate?: string; status?: string; paymentStatus?: string; modeOfPayment?: string; dueDate?: string; grandTotal?: number; netAmount?: number; totalAmount?: number; amountPaid?: number; deleted?: boolean; invoiceType?: string; returnTotal?: number };
                 const salesByRetailer = new Map<string, SOEntry[]>();
                 salesOrdersSnap.docs.forEach(doc => {
                     const so = doc.data() as { retailerId?: string } & SOEntry;
@@ -543,7 +543,8 @@ function PartnersTab() {
                     //   computedOutstanding = max(0, computedTotalSales - computedTotalPaid)
                     // Linked/unlinked status does not matter — every payment entry counts.
                     const soList = salesByRetailer.get(r.id) ?? [];
-                    const soTotalSales = soList.reduce((s, so) => s + Number(so.grandTotal ?? so.netAmount ?? so.totalAmount ?? 0), 0);
+                    // Net of B2B Sales Returns (credit notes) — same as salesOrderTotal on the profile.
+                    const soTotalSales = soList.reduce((s, so) => s + Number(so.grandTotal ?? so.netAmount ?? so.totalAmount ?? 0) - b2bReturnedAmount(so), 0);
                     const soTotalPaid  = paymentsByRetailer.get(r.id) ?? 0;
                     const computedOutstanding = Math.max(0, soTotalSales - soTotalPaid);
 

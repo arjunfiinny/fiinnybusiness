@@ -550,19 +550,9 @@ export default function B2BInvoiceWorklistPage() {
                                             )}
                                         </td>
                                         <td style={{ padding: '0.85rem 1rem' }}>
-                                            {isViewOnly ? (
-                                                <span style={{ fontSize: '0.75rem', fontWeight: 700, padding: '0.2rem 0.6rem', borderRadius: '8px', background: out <= 0 ? 'rgba(16,185,129,0.1)' : 'rgba(239,68,68,0.08)', color: out <= 0 ? '#10b981' : '#ef4444', border: `1px solid ${out <= 0 ? 'rgba(16,185,129,0.25)' : 'rgba(239,68,68,0.25)'}` }}>
-                                                    {out <= 0 ? 'Paid' : 'Pending'}
-                                                </span>
-                                            ) : (
-                                                <select
-                                                    value={out <= 0 ? 'Paid' : 'Pending'}
-                                                    onChange={e => markPayment(o, e.target.value as 'Paid' | 'Pending')}
-                                                    style={{ fontSize: '0.78rem', padding: '0.3rem 0.5rem', borderRadius: '8px', cursor: 'pointer', fontFamily: 'inherit', border: '1px solid var(--surface-border)', background: out <= 0 ? 'rgba(16,185,129,0.1)' : 'rgba(239,68,68,0.08)', color: out <= 0 ? '#10b981' : '#ef4444', fontWeight: 600 }}>
-                                                    <option value="Pending">Pending</option>
-                                                    <option value="Paid">Paid</option>
-                                                </select>
-                                            )}
+                                            <span style={{ fontSize: '0.75rem', fontWeight: 700, padding: '0.2rem 0.6rem', borderRadius: '8px', background: out <= 0 ? 'rgba(16,185,129,0.1)' : 'rgba(239,68,68,0.08)', color: out <= 0 ? '#10b981' : '#ef4444', border: `1px solid ${out <= 0 ? 'rgba(16,185,129,0.25)' : 'rgba(239,68,68,0.25)'}` }}>
+                                                {out <= 0 ? 'Paid' : 'Pending'}
+                                            </span>
                                         </td>
                                         <td style={{ padding: '0.85rem 1rem' }}>
                                             <TrackingBadge status={o.status} />
