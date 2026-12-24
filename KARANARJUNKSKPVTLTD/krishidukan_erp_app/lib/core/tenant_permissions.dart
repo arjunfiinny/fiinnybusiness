@@ -29,6 +29,10 @@ class TenantPermissions {
   /// is unrestricted at this layer on the web (the plan still applies).
   bool screen(String role, String screen) {
     if (role == 'admin') return true;
+    // The retailer portal can't be switched off by a saved matrix: an old
+    // `retailer.worklist = false` locked out every invited retailer (Nov 2026).
+    // Mirrors enforceRetailerPortalRole in the web's featurePermissions.ts.
+    if (role == 'retailer' && screen == 'worklist') return true;
     return roleScreens[role]?[screen] ?? _defaultScreen(role, screen);
   }
 
@@ -36,6 +40,18 @@ class TenantPermissions {
   /// TenantSubscription.allowsFeature). Admin bypasses, as on the web.
   bool feature(String role, String id) {
     if (role == 'admin') return true;
+    // A retailer is never granted a worklist action beyond the view tabs, no
+    // matter what was saved (enforceRetailerPortalFeatures on the web). The
+    // view tabs themselves stay admin-controllable.
+    if (role == 'retailer' &&
+        id.startsWith('worklist.') &&
+        !retailerDefaultFeatures.contains(id)) {
+      return false;
+    }
+    // Their own bills (with the invoice) and payments are the portal itself:
+    // always shown (RETAILER_ALWAYS_VISIBLE on the web). Product Sales stays
+    // admin-controllable.
+    if (role == 'retailer' && retailerAlwaysVisible.contains(id)) return true;
     return roleFeatures[role]?[id] ?? _defaultFeature(role, id);
   }
 
@@ -52,8 +68,32 @@ class TenantPermissions {
 /// defaultPermissions in AuthContext.tsx, for the screens the app consults.
 /// Anything else is denied — the web treats an unconfigured screen the same.
 const _defaultScreens = <String, Map<String, bool>>{
-  'analyst': {'worklist': true, 'admin': false},
-  'shopkeeper': {'worklist': true, 'admin': false},
+  'analyst': {
+    'worklist': true,
+    'analytics': true,
+    'inventory': true,
+    'pos': true,
+    'khata': true,
+    'customers': true,
+    'order_history': true,
+    'expenses': true,
+    'settings': true,
+    'dispatch': true,
+    'dashboard': true,
+    'b2c_dashboard': true,
+  },
+  'shopkeeper': {
+    'worklist': true,
+    'analytics': true,
+    'inventory': true,
+    'pos': true,
+    'khata': true,
+    'customers': true,
+    'order_history': true,
+    'settings': true,
+    'online_orders': true,
+    'b2c_dashboard': true,
+  },
   'sales': {'worklist': true, 'admin': false},
   'retailer': {'worklist': true, 'admin': false},
   'manufacturer': {'worklist': false, 'admin': false},
@@ -74,13 +114,44 @@ const retailerDefaultFeatures = {
   'worklist.retailerProfile.productSalesOverview.view',
 };
 
+const retailerAlwaysVisible = {
+  'worklist.invoices.view',
+  'worklist.payments.view',
+  'worklist.retailerProfile.view',
+  'worklist.retailerProfile.b2bOrders.view',
+  'worklist.retailerProfile.payments.view',
+};
+
 bool _defaultFeature(String role, String id) {
   if (role == 'retailer') {
-    return id.startsWith('worklist.') ? retailerDefaultFeatures.contains(id) : true;
+    return id.startsWith('worklist.')
+        ? retailerDefaultFeatures.contains(id)
+        : true;
   }
-  // Only the retailer portal asks for features today; deny anything else
-  // rather than guess another role's defaults.
-  return false;
+  if (role == 'sales' && id.startsWith('worklist.')) {
+    return const {
+      'worklist.partners.view',
+      'worklist.partners.call',
+      'worklist.partners.whatsapp',
+      'worklist.tracking.view',
+      'worklist.retailerProfile.salesReturns.view',
+      ...retailerDefaultFeatures,
+    }.contains(id);
+  }
+  if (role == 'analyst' &&
+      const {
+        'worklist.partners.delete',
+        'worklist.invoices.delete',
+        'worklist.retailerProfile.b2bOrders.deleteOrder',
+        'worklist.retailerProfile.productSalesOverview.edit',
+        'worklist.retailerProfile.editCollectionSettings',
+        'worklist.reminders.view',
+        'reports.financial.view',
+        'reports.gst.view',
+      }.contains(id)) {
+    return false;
+  }
+  return const {'analyst', 'sales', 'shopkeeper'}.contains(role);
 }
 
 Map<String, Map<String, bool>> _boolMaps(Map<String, dynamic>? doc) {
@@ -100,23 +171,25 @@ Map<String, Map<String, bool>> _boolMaps(Map<String, dynamic>? doc) {
 Stream<Map<String, dynamic>?> _settingsDoc(Ref ref, String id) {
   final user = ref.watch(appUserProvider).valueOrNull;
   if (user == null || user.tenantId.isEmpty) return Stream.value(null);
-  return tenantCollection(ref.watch(firestoreProvider), user.tenantId, 'settings')
+  return tenantCollection(
+          ref.watch(firestoreProvider), user.tenantId, 'settings')
       .doc(id)
       .snapshots()
       .map<Map<String, dynamic>?>((s) => s.data())
       // AuthContext falls back to the defaults when the listener errors, so
       // an error becomes "no stored doc" rather than an endless spinner.
       .transform(StreamTransformer.fromHandlers(
-        handleError: (Object _, StackTrace __, EventSink<Map<String, dynamic>?> sink) =>
-            sink.add(null),
+        handleError:
+            (Object _, StackTrace __, EventSink<Map<String, dynamic>?> sink) =>
+                sink.add(null),
       ));
 }
 
-final _rolePermissionsDocProvider =
-    StreamProvider<Map<String, dynamic>?>((ref) => _settingsDoc(ref, 'rolePermissions'));
+final _rolePermissionsDocProvider = StreamProvider<Map<String, dynamic>?>(
+    (ref) => _settingsDoc(ref, 'rolePermissions'));
 
-final _featurePermissionsDocProvider =
-    StreamProvider<Map<String, dynamic>?>((ref) => _settingsDoc(ref, 'featurePermissions'));
+final _featurePermissionsDocProvider = StreamProvider<Map<String, dynamic>?>(
+    (ref) => _settingsDoc(ref, 'featurePermissions'));
 
 /// null while either doc is still loading, so a gated screen shows a spinner
 /// instead of flashing "not allowed" for a moment.

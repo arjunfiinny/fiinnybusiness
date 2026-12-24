@@ -147,6 +147,7 @@
     "credit_limit_soft_help": "Soft Limit: a warning is shown, but the invoice can still be saved."
   },
   "manage_retailers": {
+    "not_found": "Retailer not found.",
     "title": "Manage Retailers",
     "add_retailer": "Add New Retailer",
     "manage_retailers_desc": "View, edit and manage your partner retailer database.",
@@ -170,6 +171,7 @@
     "delete_retailer": "Delete Retailer"
   },
   "worklist": {
+    "delete_confirm": "Delete this item? This cannot be undone.",
     "title": "Worklist",
     "description": "Track interactions and manage follow-ups",
     "worklist_title": "Partner Worklist",
@@ -195,6 +197,7 @@
     "no_retailers_found_desc": "Try adjusting your search or filters to find what you're looking for."
   },
   "worklist_details": {
+    "delete_confirm": "Delete this item? This cannot be undone.",
     "back_to_worklist": "Back to Worklist",
     "credit_limit": "Credit Limit",
     "credit_limit_not_set": "Not set",
@@ -1054,6 +1057,51 @@
     "reset_filters": "Reset",
     "empty_filtered": "No sales returns match the selected filters."
   },
+  "customerProfiles": {
+    "search_ph": "Search name, phone, village, taluka, district…",
+    "clear_search": "Clear search",
+    "filter_type": "Customer type",
+    "type_all": "All Types",
+    "type_b2b": "B2B Retailers",
+    "type_pos": "Walk-in (B2C)",
+    "filter_district": "District",
+    "district_all": "All Districts",
+    "filter_date": "Purchase date",
+    "filter_date_hint": "Customers with at least one bill in this period. Figures stay all-time.",
+    "period_all": "All Time",
+    "period_today": "Today",
+    "period_yesterday": "Yesterday",
+    "period_last7": "Last 7 Days",
+    "period_last30": "Last 30 Days",
+    "period_custom": "Custom Range",
+    "date_from": "From",
+    "date_to": "To",
+    "sort_by": "Sort by",
+    "sort_last_purchase": "Last Purchase",
+    "sort_name": "Name",
+    "sort_total_sales": "Total Sales",
+    "sort_outstanding": "Outstanding",
+    "sort_district": "District",
+    "sort_asc": "Ascending — click for descending",
+    "sort_desc": "Descending — click for ascending",
+    "count_one": "{{count}} customer",
+    "count_other": "{{count}} customers",
+    "count_of": "{{count}} of {{total}} customers",
+    "reset_filters": "Reset",
+    "export": "Export",
+    "export_pdf": "Export PDF",
+    "export_excel": "Export Excel (.xlsx)",
+    "export_csv": "Export CSV",
+    "export_hint": "Download the customers shown, in this order, as PDF, Excel or CSV",
+    "exporting": "Exporting…",
+    "export_none": "No customers to export for the selected filters.",
+    "export_failed": "Export failed. Please try again.",
+    "loading": "Loading customers…",
+    "empty": "No customers yet",
+    "empty_desc": "Customer records are created automatically when a POS bill is saved with a phone number.",
+    "empty_filtered": "No results",
+    "empty_filtered_desc": "No customers match the current filters."
+  },
   "retailerReturns": {
     "subtitle": "B2B credit notes booked against this retailer's GST invoices, and what each invoice is worth after them.",
     "period_note": "The period filter applies to the original invoice date.",
@@ -1149,6 +1197,195 @@
       "worklist": "Worklist",
       "reports": "Reports",
       "search": "Advanced Search"
+    }
+  },
+  "fieldSales": {
+    "title": "Field Sales",
+    "subtitle": "Start your day, log visits and track your leads.",
+    "tabs": {
+      "today": "Today",
+      "leads": "Leads",
+      "attendance": "Attendance",
+      "expenses": "Expenses",
+      "history": "History"
+    },
+    "today": {
+      "start": "Start day",
+      "end": "End day",
+      "started": "Day started. Location recorded.",
+      "forgotten": "Your day on {{date}} was not ended.",
+      "closeForgotten": "Close that day",
+      "forgottenClosed": "{{date}} closed.",
+      "startedNoGps": "Day started, but location was not available. Allow location for route tracking.",
+      "confirmEnd": "End your working day now?",
+      "ended": "Day ended · {{km}} km travelled",
+      "inProgress": "Day in progress since {{time}}",
+      "closed": "Day closed · {{start}} – {{end}} · {{km}} km",
+      "notStarted": "Day not started yet",
+      "visits": "Today's visits",
+      "noVisits": "No visits logged today."
+    },
+    "kpi": {
+      "visitsToday": "Visits today",
+      "ordersToday": "Orders today",
+      "collectedToday": "Collected today",
+      "activeLeads": "Active leads"
+    },
+    "visit": {
+      "log": "Log visit",
+      "whom": "Who did you visit?",
+      "search": "Search",
+      "searchPlaceholder": "Name or area",
+      "noCustomers": "No customers assigned to you. Ask your admin to assign retailers or districts.",
+      "noLeads": "No leads yet. Add one in the Leads tab.",
+      "purpose": "Purpose",
+      "orderValue": "Order value (₹)",
+      "collectedAmount": "Amount collected (₹)",
+      "followUp": "Follow-up date",
+      "notes": "Notes",
+      "save": "Save visit",
+      "saved": "Visit saved with location.",
+      "savedNoGps": "Visit saved without location.",
+      "noDayHint": "Your day is not started, so this visit will not be part of a day route.",
+      "order": "Order",
+      "collected": "Collected",
+      "noGps": "No GPS",
+      "followUpOn": "Follow up on {{date}}"
+    },
+    "partyType": {
+      "customer": "Customer",
+      "lead": "Lead"
+    },
+    "purpose": {
+      "new_pitch": "New pitch",
+      "follow_up": "Follow-up",
+      "order": "Order booking",
+      "collection": "Payment collection",
+      "complaint": "Complaint / service",
+      "other": "Other"
+    },
+    "leadStatus": {
+      "new": "New",
+      "interested": "Interested",
+      "negotiating": "Negotiating",
+      "won": "Won",
+      "lost": "Lost",
+      "not_interested": "Not interested"
+    },
+    "leads": {
+      "title": "My leads",
+      "add": "Add lead",
+      "empty": "No leads yet.",
+      "status": "Status",
+      "archive": "Archive lead",
+      "confirmArchive": "Archive this lead? Your manager can still see it.",
+      "saved": "Lead added.",
+      "name": "Shop / business name",
+      "contact": "Contact person",
+      "phone": "Phone",
+      "area": "Area / village",
+      "save": "Save lead"
+    },
+    "attendance": {
+      "title": "This month",
+      "hint": "Starting your day marks you present. Use this to record leave or a half day.",
+      "unmarked": "Not marked",
+      "present": "Present",
+      "half_day": "Half day",
+      "leave": "Leave",
+      "week_off": "Week off",
+      "holiday": "Holiday"
+    },
+    "expenses": {
+      "add": "New expense claim",
+      "date": "Date",
+      "category": "Category",
+      "amount": "Amount (₹)",
+      "note": "Note",
+      "submit": "Submit claim",
+      "saved": "Expense claim submitted.",
+      "empty": "No expense claims yet.",
+      "confirmDelete": "Delete this pending claim?",
+      "pending": "Pending",
+      "approved": "Approved",
+      "rejected": "Rejected"
+    },
+    "expenseCategory": {
+      "travel": "Travel",
+      "fuel": "Fuel",
+      "food": "Food",
+      "lodging": "Lodging",
+      "toll": "Toll / parking",
+      "mobile": "Mobile / internet",
+      "other": "Other"
+    },
+    "history": {
+      "title": "Last 30 days",
+      "empty": "No working days yet.",
+      "open": "In progress",
+      "visits": "{{count}} visits",
+      "route": "Route"
+    },
+    "period": {
+      "today": "Today",
+      "7d": "Last 7 days",
+      "30d": "Last 30 days",
+      "month": "This month",
+      "custom": "Custom range"
+    },
+    "team": {
+      "title": "Sales Team",
+      "subtitle": "Your field team's days, routes, visits, leads and expenses.",
+      "exportCsv": "Export CSV",
+      "period": "Period",
+      "from": "From",
+      "to": "To",
+      "rep": "Sales rep",
+      "allReps": "All reps",
+      "noReps": "No sales users yet. Add a user with the Sales role from Admin → Users.",
+      "noData": "Nothing recorded for this period.",
+      "onField": "On field",
+      "pendingAmt": "{{amount}} pending",
+      "distanceHint": "Distance is a straight-line estimate along the recorded points; road distance is usually higher.",
+      "archived": "Archived",
+      "reassign": "Assign to rep",
+      "approve": "Approve",
+      "reject": "Reject",
+      "rejectReason": "Reason for rejecting (optional)",
+      "tabs": {
+        "overview": "Overview",
+        "days": "Day routes",
+        "visits": "Visits",
+        "leads": "Leads",
+        "expenses": "Expenses",
+        "attendance": "Attendance"
+      },
+      "col": {
+        "days": "Days worked",
+        "visits": "Visits",
+        "customers": "Customers",
+        "km": "Km",
+        "orders": "Orders",
+        "collected": "Collected",
+        "leads": "Active leads",
+        "expenses": "Expenses",
+        "date": "Date",
+        "time": "Time",
+        "route": "Route",
+        "status": "Status"
+      }
+    },
+    "nav": {
+      "fieldSales": "Field Sales",
+      "salesTeam": "Sales Team"
+    },
+    "common": {
+      "close": "Close",
+      "delete": "Delete"
+    },
+    "errors": {
+      "saveFailed": "Could not save. Check your connection and try again.",
+      "loadFailed": "Could not load sales data. You may not have access, or you are offline."
     }
   }
 }

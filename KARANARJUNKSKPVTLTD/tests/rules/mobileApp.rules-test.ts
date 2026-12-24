@@ -264,3 +264,57 @@ describe('tenant isolation for a new customer business', () => {
         await assertFails(getDocs(collection(as('admin'), 'tenants', 'tenant_alice', 'retailers')));
     });
 });
+
+describe('Retailer credit settings and drafts', () => {
+    for (const [who, tenant] of [['admin', 'master'], ['alice', 'tenant_alice']]) {
+        it('requires a valid pair and isolates drafts for ' + tenant, async () => {
+            const retailer = ref(as(who), tenant, 'retailers', 'partner');
+            await assertFails(setDoc(retailer, { creditLimit: 50 }));
+            await assertFails(setDoc(retailer, { creditLimit: -1, creditLimitType: 'soft' }));
+            await assertSucceeds(setDoc(retailer, { creditLimit: 0, creditLimitType: 'hard' }));
+            await assertSucceeds(setDoc(doc(retailer, 'invoiceDrafts', 'd1'), { revision: 1 }));
+            const other = ref(as(who === 'admin' ? 'alice' : 'admin'), tenant, 'retailers', 'partner');
+            await assertFails(getDoc(doc(other, 'invoiceDrafts', 'd1')));
+            await assertSucceeds(setDoc(retailer, { creditLimit: null, creditLimitType: null }));
+        });
+    }
+    it('keeps shopkeepers out of credit settings and draft writes', async () => {
+        const retailer = ref(as('shop'), 'master', 'retailers', 'r1');
+        await assertFails(setDoc(retailer, { creditLimit: 500, creditLimitType: 'soft' }, { merge: true }));
+        await assertFails(setDoc(doc(retailer, 'invoiceDrafts', 'd1'), { revision: 1 }));
+    });
+});
+
+describe('role and feature permissions', () => {
+    it('delivers a merged Worklist grant to a second staff client and preserves unrelated settings', async () => {
+        const admin = as('admin');
+        const shop = as('shop');
+        const settings = (db: Firestore, name: string) => ref(db, 'master', 'settings', name);
+        const screens = settings(admin, 'rolePermissions');
+        const features = settings(admin, 'featurePermissions');
+        await setDoc(screens, { shopkeeper: { worklist: false, expenses: false } });
+        await setDoc(features, { shopkeeper: { 'navbar.worklist.view': false, 'worklist.partners.delete': false },
+            sales: { 'worklist.partners.edit': false } });
+        const { featureChanges, requiredScreens } = await import('../../src/utils/permissionGrants');
+        const patch = featureChanges({}, ['worklist.retailerProfile.payments.view'], true);
+        const batch = writeBatch(admin);
+        batch.set(screens, { shopkeeper: requiredScreens(patch) }, { merge: true });
+        batch.set(features, { shopkeeper: patch }, { merge: true });
+        const live = new Promise<void>((resolve, reject) => {
+            const stop = onSnapshot(settings(shop, 'featurePermissions'), snapshot => {
+                if (snapshot.data()?.shopkeeper?.['navbar.worklist.view']) {
+                    stop();
+                    resolve();
+                }
+            }, reject);
+        });
+        await assertSucceeds(batch.commit());
+        await live;
+        expect((await getDoc(settings(shop, 'rolePermissions'))).data()?.shopkeeper)
+            .toEqual({ worklist: true, expenses: false });
+        expect((await getDoc(settings(shop, 'featurePermissions'))).data()).toEqual({
+            shopkeeper: { ...patch, 'worklist.partners.delete': false },
+            sales: { 'worklist.partners.edit': false },
+        });
+    });
+});

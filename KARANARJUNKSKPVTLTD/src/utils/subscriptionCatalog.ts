@@ -1,6 +1,6 @@
 import type { AppScreen } from '../contexts/AuthContext';
 import type { PlanEntitlements } from './subscriptionPlans';
-import { ADMIN_COROLLARY_SCREENS } from './subscriptionPlans';
+import { ADMIN_COROLLARY_SCREENS, injectModuleCorollaries } from './subscriptionPlans';
 import { PERMISSION_MODULES, type PermissionSection } from './featurePermissions';
 
 /**
@@ -67,13 +67,23 @@ const sec = (id: string): SubSection => ({ id, label: SECTION_LABELS[id] ?? id }
  * a tenant is never fully locked out.
  */
 export const SUBSCRIPTION_MODULES: SubscriptionModule[] = [
-    { key: 'dashboard',     label: 'B2B Dashboard',    screen: 'dashboard',     sections: [] },
-    { key: 'b2cDashboard',  label: 'B2C Dashboard',    screen: 'b2c_dashboard', sections: [] },
-    { key: 'analytics',     label: 'Analytics',        screen: 'analytics',     sections: [] },
+    { key: 'dashboard',    label: 'B2B Dashboard',    screen: 'dashboard',     sections: [] },
+    { key: 'b2cDashboard', label: 'B2C Dashboard',    screen: 'b2c_dashboard', sections: [] },
+    { key: 'analytics',    label: 'Analytics',        screen: 'analytics',     sections: [] },
+    {
+        key: 'reports', label: 'Reports', screen: 'analytics', featureModuleId: 'reports',
+        sharesScreen: true,
+        sections: [
+            sec('reports.stock'),
+            sec('reports.financial'),
+            sec('reports.gst'),
+        ],
+    },
     {
         key: 'worklist', label: 'Worklist', screen: 'worklist', featureModuleId: 'worklist',
         sections: [
             sec('worklist.partners'),
+            sec('worklist.retailerProfile'),
             sec('worklist.invoices'),
             sec('worklist.payments'),
             sec('worklist.reminders'),
@@ -105,14 +115,12 @@ export const SUBSCRIPTION_MODULES: SubscriptionModule[] = [
             sec('inventory.transfer'),
         ],
     },
+    // Barcode Labels shares the inventory screen but is independently toggleable.
+    // When disabled while inventory is on, `barcodeLabels.__excluded__` is written to
+    // plan.features and NAV_FEATURE_GROUP hides the /barcode nav entry.
     {
-        key: 'reports', label: 'Reports', screen: 'analytics', featureModuleId: 'reports',
-        sharesScreen: true,
-        sections: [
-            sec('reports.stock'),
-            sec('reports.financial'),
-            sec('reports.gst'),
-        ],
+        key: 'barcode', label: 'Barcode Labels', screen: 'inventory',
+        featureModuleId: 'barcodeLabels', sharesScreen: true, sections: [],
     },
     {
         key: 'teamPerformance', label: 'Team Performance', featureModuleId: 'teamPerformance',
@@ -120,6 +128,11 @@ export const SUBSCRIPTION_MODULES: SubscriptionModule[] = [
         note: 'No screen-level gate (route is role-gated); recorded as subscription intent.',
     },
     { key: 'expenses', label: 'Expenses', screen: 'expenses', sections: [] },
+    {
+        key: 'fieldSales', label: 'Field Sales (add-on)', featureModuleId: 'fieldSales',
+        sections: [],
+        note: 'Paid add-on: rep day tracking, visits, leads, attendance, expenses, and the Sales Team page. Off unless ticked.',
+    },
 ];
 
 /** Sentinel appended to plan.features to keep a module restricted with 0 sections. */
@@ -138,6 +151,9 @@ export const NAV_FEATURE_GROUP: Record<string, string> = {
     '/supplier-ledger':  'supplierLedger',
     '/reports':          'reports',
     '/team-performance': 'teamPerformance',
+    '/field-sales':      'fieldSales',
+    '/sales-team':       'fieldSales',
+    '/barcode':          'barcodeLabels',
 };
 
 /** Resolve the feature group gating a route path (exact match or nested child). */
@@ -148,14 +164,20 @@ export function navFeatureGroupForPath(path: string): string | null {
     return null;
 }
 
+// Screenless modules (Team Performance, Field Sales) are opt-in add-ons: OFF
+// unless the plan or the tenant's subscription override carries their `__on__` marker.
+const SCREENLESS_GROUPS = new Set(
+    SUBSCRIPTION_MODULES.filter(m => !m.screen && m.featureModuleId).map(m => m.featureModuleId as string),
+);
+
 /**
  * True if the tenant's plan includes a module's feature GROUP. Screenful groups
  * are ON unless their `__excluded__` marker is present; the screenless
- * Team Performance group is ON only when its `__on__` marker is present.
+ * groups (Team Performance, Field Sales) are ON only when their `__on__` marker is present.
  * `features === null` means no sub-section restriction is stored at all.
  */
 export function isFeatureGroupAllowed(featureModuleId: string, ent: PlanEntitlements): boolean {
-    const screenless = featureModuleId === 'teamPerformance';
+    const screenless = SCREENLESS_GROUPS.has(featureModuleId);
     if (ent.features === null) return !screenless;
     if (screenless) return ent.features.has(`${featureModuleId}.${FEATURE_ON}`);
     return !ent.features.has(`${featureModuleId}.${FEATURE_EXCLUDED}`);
@@ -183,6 +205,10 @@ export function buildPlanEntitlement(state: PlanEditorState): { screens: AppScre
     if (screens.has('admin')) {
         for (const s of ADMIN_COROLLARY_SCREENS) screens.add(s);
     }
+
+    // Inject module corollary screens — individual nav items that belong to a parent
+    // module (e.g. Khata, Dispatch) and are never toggled separately in the editor.
+    injectModuleCorollaries(screens);
 
     const features: string[] = [];
     for (const mod of SUBSCRIPTION_MODULES) {
