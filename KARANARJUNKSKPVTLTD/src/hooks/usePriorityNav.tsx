@@ -1,11 +1,13 @@
+import { NAV_PERM } from '../utils/navPermissions';
 /**
  * The top navbar's items and the rule for which of them a user sees. Shared by
  * HorizontalNavbar and the header's page search, so both always agree.
  */
 import {
   Home, BarChart3, Layers, ReceiptText, Activity, FileText, ClipboardList,
-  Package, Calculator, Target, Receipt, HelpCircle, Settings, TrendingUp,
+  Package, Calculator, Target, Receipt, HelpCircle, Settings, TrendingUp, MapPin, Users,
 } from 'lucide-react';
+import i18n from '../i18n';
 import { useAuth } from '../contexts/AuthContext';
 import type { AppScreen } from '../contexts/AuthContext';
 import { useFeaturePermissions } from './useFeaturePermissions';
@@ -29,6 +31,10 @@ export const PRIORITY_NAV: NavItem[] = [
   { path: '/inventory',       label: 'Inventory',         icon: <Package size={15} />,       screenKey: 'inventory' },
   { path: '/team-performance', label: 'Team Performance', icon: <TrendingUp size={15} />,   screenKey: 'admin' },
   { path: '/sales-targets',   label: 'Sales Targets',    icon: <Target size={15} />,        screenKey: 'worklist' },
+  // Field Sales add-on: plan-gated by the fieldSales feature group (NAV_FEATURE_GROUP),
+  // like the drawer links and the routes. Labels resolve at render time (see below).
+  { path: '/field-sales',     label: 'fieldSales.nav.fieldSales', icon: <MapPin size={15} />, screenKey: 'worklist' },
+  { path: '/sales-team',      label: 'fieldSales.nav.salesTeam',  icon: <Users size={15} />,  screenKey: 'worklist' },
   { path: '/expenses',        label: 'Expenses',          icon: <Receipt size={15} />,       screenKey: 'expenses' },
   { path: '/barcode',         label: 'Barcode Labels',   icon: <Activity size={15} />,      screenKey: 'inventory' },
   { path: '/help',            label: 'Help Center',       icon: <HelpCircle size={15} />,    screenKey: 'settings' },
@@ -37,41 +43,31 @@ export const PRIORITY_NAV: NavItem[] = [
 // Feature-permission id per navbar tab (Super Admin → Feature Permissions → Main
 // Navbar). Only the tabs exposed in that matrix appear here; the rest are always
 // governed solely by module-level role permissions.
-const NAV_PERM: Record<string, string> = {
-  '/dashboard':       'navbar.dashboard.view',
-  '/b2c-dashboard':   'navbar.b2cDashboard.view',
-  '/analytics':       'navbar.analytics.view',
-  '/worklist':        'navbar.worklist.view',
-  '/pos':             'navbar.pos.view',
-  '/supplier-ledger': 'navbar.supplierLedger.view',
-  '/inventory':       'navbar.inventory.view',
-  '/team-performance': 'navbar.teamPerformance.view',
-  '/reports':         'navbar.reports.view',
-  '/expenses':        'navbar.expenses.view',
-  '/barcode':         'navbar.barcode.view',
-  '/help':            'navbar.help.view',
-};
+const SALES_NAV_PATHS = ['/field-sales', '/sales-targets', '/worklist', '/help'];
 
-// Admin sub-tabs are no longer separate routes — they render in-page at
-// /admin#<tab> (see AdminHubPage). The navbar keeps a single "Admin" entry.
+// Field Sales tabs are governed by the add-on and the role alone (as in the drawer),
+// not by the Worklist screen toggle they borrow as screenKey.
+const ADDON_PATHS = ['/field-sales', '/sales-team'];
 
-// Sales keeps its own minimal workspace nav (distinct from the owner navbar).
-const SALES_NAV_PATHS = ['/sales-targets', '/worklist', '/help'];
+/** Translated label for a nav item; items whose label is an i18n key resolve here. */
+export function navLabel(item: NavItem): string {
+  return item.label.includes('.') ? i18n.t(item.label) : item.label;
+}
 
 /** Returns the check HorizontalNavbar applies to each of its items. */
 export function usePriorityNavFilter(): (item: NavItem) => boolean {
-  const { userRole, permissions, hasPlanScreen, planEntitlements } = useAuth();
+  const { userRole, customRoles, permissions, hasPlanScreen, planEntitlements } = useAuth();
   const can = useFeaturePermissions();
 
   // Subscription gate — a nav item is visible only if the tenant's plan includes
   // the module (screen) and its feature group (for screen-sharing/screenless ones).
   const planAllowsNav = (path: string, screenKey: AppScreen): boolean => {
-    if (!hasPlanScreen(screenKey)) return false;
+    if (!['/team-performance', '/help', ...ADDON_PATHS].includes(path) && !hasPlanScreen(screenKey)) return false;
     const grp = navFeatureGroupForPath(path);
     return !grp || isFeatureGroupAllowed(grp, planEntitlements);
   };
 
-  const isOwner = userRole === 'admin' || userRole === 'analyst';
+  const isOwner = userRole === 'admin' || userRole === 'analyst' || userRole === 'shopkeeper' || customRoles.some(r => r.id === userRole);
   const isSalesUser = userRole === 'sales';
 
   return (item: NavItem): boolean => {
@@ -82,20 +78,13 @@ export function usePriorityNavFilter(): (item: NavItem) => boolean {
     // (or its feature group). Applies to every role, mirrors the route + drawer.
     if (!planAllowsNav(item.path, item.screenKey)) return false;
 
-    // Sales keeps its own minimal workspace nav.
-    if (isSalesUser) return SALES_NAV_PATHS.includes(item.path);
-
-    // Admin tab has no Main Navbar Feature Matrix toggle — it is governed solely
-    // by the module-level 'admin' role permission, so it stays admin-only.
-    if (item.path === '/admin') return !!permissions[userRole]?.admin;
-
-    // Owner roles (admin + analyst): navbar visibility is driven SOLELY by the
-    // centralized Main Navbar Feature Matrix — no hardcoded per-role list and no
-    // module-permission dependency. Admin bypasses the feature check via
-    // useFeaturePermissions (always full access). Any nav item not present in the
-    // matrix (e.g. the sales-only /sales-targets) never appears in the owner nav.
-    const perm = NAV_PERM[item.path];
-    if (!perm) return false;
-    return can(perm);
+    if (isSalesUser && !SALES_NAV_PATHS.includes(item.path)) return false;
+    if (item.path === '/field-sales') return isSalesUser;
+    if (item.path === '/sales-team') return userRole === 'admin' || userRole === 'analyst';
+    if (userRole !== 'admin' && !['/team-performance', '/help'].includes(item.path)
+        && !permissions[userRole]?.[item.screenKey]) return false;
+    if (item.path === '/admin') return true;
+    if (item.path === '/sales-targets') return isSalesUser;
+    return !!NAV_PERM[item.path] && can(NAV_PERM[item.path]);
   };
 }

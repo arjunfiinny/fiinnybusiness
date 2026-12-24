@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../app/app_actions.dart';
+import '../core/access.dart';
 import '../app/theme.dart';
 import '../core/erp_links.dart';
 import '../features/analytics/business_type.dart';
@@ -31,6 +33,12 @@ class _AllFeaturesSheetState extends ConsumerState<_AllFeaturesSheet> {
   @override
   Widget build(BuildContext context) {
     final type = ref.watch(businessTypeProvider);
+    final access = ref.watch(accessProvider);
+    // Features the app has a screen for open here; the rest open the web.
+    final inApp = {
+      for (final a in ref.watch(appActionsProvider))
+        if (!a.external) a.webPath,
+    };
     final q = _query.trim().toLowerCase();
 
     final groups = [
@@ -39,7 +47,7 @@ class _AllFeaturesSheetState extends ConsumerState<_AllFeaturesSheet> {
           g.title,
           [
             for (final f in g.features)
-              if (erpFeatureVisible(f, type) &&
+              if ((access?.webPage(f.path) ?? false) && erpFeatureVisible(f, type) &&
                   (q.isEmpty ||
                       f.label.toLowerCase().contains(q) ||
                       g.title.toLowerCase().contains(q)))
@@ -60,10 +68,10 @@ class _AllFeaturesSheetState extends ConsumerState<_AllFeaturesSheet> {
             child: Row(
               children: [
                 Expanded(child: Text('All features', style: AppText.title)),
-                Text('Opens web ERP', style: AppText.small),
-                const SizedBox(width: 4),
                 Icon(Icons.north_east_rounded,
                     size: 13, color: AppColors.inkMute),
+                const SizedBox(width: 4),
+                Text('Opens web ERP', style: AppText.small),
               ],
             ),
           ),
@@ -102,9 +110,10 @@ class _AllFeaturesSheetState extends ConsumerState<_AllFeaturesSheet> {
                                 FeatureTile(
                                   icon: f.icon,
                                   label: f.label,
+                                  external: !inApp.contains(f.path),
                                   onTap: () {
-                                    Navigator.of(context).pop();
-                                    openErp(context, f.path);
+                                    final nav = Navigator.of(context)..pop();
+                                    openFeature(nav.context, ref, f.path);
                                   },
                                 ),
                             ],
