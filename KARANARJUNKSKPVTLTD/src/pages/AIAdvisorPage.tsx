@@ -1,11 +1,13 @@
 import { erpDateKey } from '../utils/dateRanges';
 import { netSaleLine, resolveSalesBill } from '../utils/salesReport';
 import { useState, useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { getDocs, query, limit } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useAuth } from '../contexts/AuthContext';
 import { getTenantCollection } from '../utils/tenantPath';
-import { Bot, Send, Loader2, Sparkles, TrendingUp, Users, Package, AlertCircle, RefreshCw, Shield } from 'lucide-react';
+import { askKnowledgeBase, type KBSource } from '../utils/aiKBClient';
+import { Bot, Send, Loader2, Sparkles, TrendingUp, Users, Package, AlertCircle, RefreshCw, Shield, BookOpen, BarChart2, ExternalLink } from 'lucide-react';
 
 interface Message {
   id: string;
@@ -14,13 +16,24 @@ interface Message {
   ts: number;
 }
 
-const QUICK_PROMPTS = [
+type Mode = 'data' | 'kb';
+
+const DATA_QUICK_PROMPTS = [
   { label: '📦 Top selling products', prompt: 'What are my top selling products this month?' },
   { label: '💰 Best performing retailers', prompt: 'Which retailers have the highest order value?' },
   { label: '⚠️ Overdue payments', prompt: 'Which customers have overdue payments and how much do they owe?' },
   { label: '📉 Slow-moving stock', prompt: 'Which products are slow-moving and need attention?' },
   { label: '📈 Revenue this month', prompt: 'What is my total revenue this month compared to last month?' },
   { label: '🔄 Reorder suggestions', prompt: 'Which products should I reorder based on stock levels?' },
+];
+
+const KB_QUICK_PROMPTS = [
+  { label: '🧾 Create a B2B invoice', prompt: 'How do I create a B2B GST invoice?' },
+  { label: '📦 Add a product', prompt: 'How do I add a new product to inventory?' },
+  { label: '💸 Record a payment', prompt: 'How do I record a payment received from a retailer?' },
+  { label: '🏷️ Print barcode labels', prompt: 'How do I generate and print barcode labels?' },
+  { label: '👤 Add a staff user', prompt: 'How do I add a new staff member and set their role?' },
+  { label: '📊 Check outstanding', prompt: 'How do I check which retailers have outstanding payments?' },
 ];
 
 // ✅ Secure Cloud Function URL — OpenAI key lives server-side only
@@ -120,7 +133,6 @@ async function askAI(userMessage: string, context: string, history: Message[]): 
       const data = await response.json();
       return data.reply || 'No response from AI.';
     }
-    // Fallback if Cloud Function not deployed
     return getFallbackResponse(userMessage, context);
   } catch {
     return getFallbackResponse(userMessage, context);
@@ -161,6 +173,7 @@ function renderMarkdown(text: string): string {
     .replace(/^# (.+)$/gm, '<h1 style="font-size:1.2rem;font-weight:800;margin:0.5rem 0">$1</h1>')
     .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
     .replace(/\*(.+?)\*/g, '<em>$1</em>')
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" data-spa-link="true" style="color:var(--primary-light);text-decoration:underline;cursor:pointer;">$1</a>')
     .replace(/^- (.+)$/gm, '<li style="margin:0.2rem 0 0.2rem 1rem;list-style:disc">$1</li>')
     .replace(/(<li[^>]*>.*<\/li>\n?)+/g, m => `<ul style="margin:0.5rem 0;padding:0">${m}</ul>`)
     .replace(/\n\n/g, '<br/><br/>')
@@ -169,6 +182,8 @@ function renderMarkdown(text: string): string {
 
 export default function AIAdvisorPage() {
   const { tenantId } = useAuth();
+  const navigate = useNavigate();
+  const [mode, setMode] = useState<Mode>('data');
   const [messages, setMessages] = useState<Message[]>([
     {
       id: '0',
@@ -181,6 +196,7 @@ export default function AIAdvisorPage() {
   const [loading, setLoading] = useState(false);
   const [context, setContext] = useState('');
   const [loadingContext, setLoadingContext] = useState(true);
+  const [kbSources, setKbSources] = useState<KBSource[]>([]);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -195,6 +211,20 @@ export default function AIAdvisorPage() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
+  // Reset conversation when switching modes
+  const switchMode = (next: Mode) => {
+    setMode(next);
+    setKbSources([]);
+    setMessages([{
+      id: Date.now().toString(),
+      role: 'assistant',
+      content: next === 'kb'
+        ? '## 📖 ERP Help\n\nAsk me how to use any FIINNY feature — billing, inventory, reports, permissions, and more. I answer only from verified documentation.'
+        : '## 📊 Business Advisor\n\nI have access to your live business data — invoices, inventory, retailers, and cashflow. Ask me anything about your business!',
+      ts: Date.now(),
+    }]);
+  };
+
   const send = async (text?: string) => {
     const msg = (text || input).trim();
     if (!msg || loading) return;
@@ -204,13 +234,44 @@ export default function AIAdvisorPage() {
     setMessages(prev => [...prev, userMsg]);
     setLoading(true);
 
-    const reply = await askAI(msg, context, messages);
+    let reply: string;
+    if (mode === 'kb') {
+      try {
+        const res = await askKnowledgeBase(msg, messages);
+        reply = res.answer;
+        setKbSources(res.sources ?? []);
+      } catch (err) {
+        const e = err as Error;
+        reply = e.message.includes('VITE_KB_FN_URL')
+          ? '## ⚙️ KB function not configured\n\nSet `VITE_KB_FN_URL` in `.env.local` after deploying `fiinnyAIKnowledgeQuery`.'
+          : `## ❌ Error\n\n${e.message}`;
+        setKbSources([]);
+      }
+    } else {
+      reply = await askAI(msg, context, messages);
+    }
+
     const aiMsg: Message = { id: (Date.now() + 1).toString(), role: 'assistant', content: reply, ts: Date.now() };
     setMessages(prev => [...prev, aiMsg]);
     setLoading(false);
   };
 
+  // Intercept clicks on SPA navigation links rendered inside chat bubbles
+  const handleBubbleClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement;
+    const anchor = target.closest('a[data-spa-link]') as HTMLAnchorElement | null;
+    if (anchor) {
+      const href = anchor.getAttribute('href');
+      if (href?.startsWith('/') && !href.startsWith('//')) {
+        e.preventDefault();
+        navigate(href);
+      }
+    }
+  };
+
   const card = { background: 'var(--surface-raised)', border: '1px solid var(--surface-border)', borderRadius: '16px', padding: '1.5rem' };
+  const quickPrompts = mode === 'kb' ? KB_QUICK_PROMPTS : DATA_QUICK_PROMPTS;
+  const isKB = mode === 'kb';
 
   return (
     <div className="animate-fade-in" style={{ maxWidth: '1100px', margin: '0 auto', display: 'grid', gridTemplateColumns: '1fr 320px', gap: '1.5rem', height: 'calc(100vh - 120px)' }}>
@@ -218,16 +279,40 @@ export default function AIAdvisorPage() {
       {/* Chat Area */}
       <div style={{ display: 'flex', flexDirection: 'column', ...card, padding: 0, overflow: 'hidden' }}>
         {/* Header */}
-        <div style={{ padding: '1.25rem 1.5rem', borderBottom: '1px solid var(--surface-border)', display: 'flex', alignItems: 'center', gap: '0.75rem', background: 'linear-gradient(135deg, hsla(152,60%,40%,0.08), hsla(260,60%,50%,0.06))' }}>
-          <div style={{ width: 40, height: 40, borderRadius: '12px', background: 'linear-gradient(135deg, #10b981, #6366f1)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff' }}>
-            <Bot size={22} />
-          </div>
-          <div>
-            <div style={{ fontWeight: 800, fontSize: '1rem' }}>AI Business Advisor</div>
-            <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-              <div style={{ width: 6, height: 6, borderRadius: '50%', background: loadingContext ? '#f59e0b' : '#10b981' }} />
-              {loadingContext ? 'Loading your business data...' : 'Live data connected · GPT-4o mini'}
+        <div style={{ padding: '1.25rem 1.5rem', borderBottom: '1px solid var(--surface-border)', background: 'linear-gradient(135deg, hsla(152,60%,40%,0.08), hsla(260,60%,50%,0.06))' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.9rem' }}>
+            <div style={{ width: 40, height: 40, borderRadius: '12px', background: 'linear-gradient(135deg, #10b981, #6366f1)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff' }}>
+              <Bot size={22} />
             </div>
+            <div>
+              <div style={{ fontWeight: 800, fontSize: '1rem' }}>AI Advisor</div>
+              <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                <div style={{ width: 6, height: 6, borderRadius: '50%', background: loadingContext && !isKB ? '#f59e0b' : '#10b981' }} />
+                {isKB ? 'ERP Knowledge Base · GPT-4o mini' : (loadingContext ? 'Loading your business data...' : 'Live data connected · GPT-4o mini')}
+              </div>
+            </div>
+          </div>
+          {/* Mode toggle */}
+          <div style={{ display: 'flex', gap: '0.5rem' }}>
+            {([['data', BarChart2, 'Business Advisor'], ['kb', BookOpen, 'ERP Help']] as const).map(([m, Icon, label]) => (
+              <button
+                key={m}
+                onClick={() => switchMode(m)}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: '0.4rem',
+                  padding: '0.4rem 0.9rem',
+                  borderRadius: '20px',
+                  border: mode === m ? 'none' : '1px solid var(--surface-border)',
+                  background: mode === m ? 'var(--primary-light)' : 'transparent',
+                  color: mode === m ? '#fff' : 'var(--text-secondary)',
+                  cursor: 'pointer', font: 'inherit', fontSize: '0.78rem', fontWeight: 600,
+                  transition: 'all 0.15s',
+                }}
+              >
+                <Icon size={13} />
+                {label}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -238,13 +323,17 @@ export default function AIAdvisorPage() {
               <div style={{ width: 32, height: 32, borderRadius: '10px', background: msg.role === 'assistant' ? 'linear-gradient(135deg, #10b981, #6366f1)' : 'var(--primary-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', flexShrink: 0, fontSize: '0.75rem', fontWeight: 700 }}>
                 {msg.role === 'assistant' ? <Bot size={16} /> : 'ME'}
               </div>
-              <div style={{
-                background: msg.role === 'user' ? 'var(--primary-light)' : 'var(--surface-base)',
-                color: msg.role === 'user' ? '#fff' : 'var(--text-primary)',
-                padding: '0.75rem 1rem', borderRadius: msg.role === 'user' ? '14px 4px 14px 14px' : '4px 14px 14px 14px',
-                maxWidth: '80%', fontSize: '0.9rem', lineHeight: 1.6,
-                border: msg.role === 'assistant' ? '1px solid var(--surface-border)' : 'none',
-              }} dangerouslySetInnerHTML={{ __html: renderMarkdown(msg.content) }} />
+              <div
+                onClick={handleBubbleClick}
+                style={{
+                  background: msg.role === 'user' ? 'var(--primary-light)' : 'var(--surface-base)',
+                  color: msg.role === 'user' ? '#fff' : 'var(--text-primary)',
+                  padding: '0.75rem 1rem', borderRadius: msg.role === 'user' ? '14px 4px 14px 14px' : '4px 14px 14px 14px',
+                  maxWidth: '80%', fontSize: '0.9rem', lineHeight: 1.6,
+                  border: msg.role === 'assistant' ? '1px solid var(--surface-border)' : 'none',
+                }}
+                dangerouslySetInnerHTML={{ __html: renderMarkdown(msg.content) }}
+              />
             </div>
           ))}
           {loading && (
@@ -267,15 +356,15 @@ export default function AIAdvisorPage() {
           <input
             className="input-field"
             style={{ flex: 1, margin: 0 }}
-            placeholder="Ask about your business — sales, stock, payments, retailers..."
+            placeholder={isKB ? 'Ask about any FIINNY feature or workflow…' : 'Ask about your business — sales, stock, payments, retailers...'}
             value={input}
             onChange={e => setInput(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && !e.shiftKey && send()}
-            disabled={loading || loadingContext}
+            disabled={loading || (!isKB && loadingContext)}
           />
           <button
             onClick={() => send()}
-            disabled={!input.trim() || loading || loadingContext}
+            disabled={!input.trim() || loading || (!isKB && loadingContext)}
             style={{ padding: '0 1.25rem', background: 'var(--primary-light)', color: '#fff', border: 'none', borderRadius: '10px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
           >
             {loading ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
@@ -291,11 +380,11 @@ export default function AIAdvisorPage() {
             <Sparkles size={16} style={{ color: '#f59e0b' }} /> Quick Questions
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-            {QUICK_PROMPTS.map(q => (
+            {quickPrompts.map(q => (
               <button
                 key={q.prompt}
                 onClick={() => send(q.prompt)}
-                disabled={loading || loadingContext}
+                disabled={loading || (!isKB && loadingContext)}
                 style={{ textAlign: 'left', padding: '0.6rem 0.8rem', background: 'var(--surface-base)', border: '1px solid var(--surface-border)', borderRadius: '8px', cursor: 'pointer', font: 'inherit', fontSize: '0.8rem', color: 'var(--text-secondary)', transition: 'all 0.15s' }}
               >
                 {q.label}
@@ -304,31 +393,72 @@ export default function AIAdvisorPage() {
           </div>
         </div>
 
-        {/* Data Sources */}
-        <div style={card}>
-          <div style={{ fontWeight: 700, marginBottom: '1rem', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <RefreshCw size={14} /> Live Data Sources
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-            {[
-              { icon: <TrendingUp size={13} />, label: 'Invoices & Revenue', color: '#10b981' },
-              { icon: <Users size={13} />, label: 'Retailer Profiles', color: '#6366f1' },
-              { icon: <Package size={13} />, label: 'Inventory & Stock', color: '#f59e0b' },
-              { icon: <AlertCircle size={13} />, label: 'Outstanding Payments', color: '#ef4444' },
-            ].map(s => (
-              <div key={s.label} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-                <span style={{ color: s.color }}>{s.icon}</span>
-                {s.label}
-                <span style={{ marginLeft: 'auto', width: 6, height: 6, borderRadius: '50%', background: loadingContext ? '#f59e0b' : s.color }} />
+        {/* Sources (KB mode) or Data Sources (data mode) */}
+        {isKB ? (
+          <div style={card}>
+            <div style={{ fontWeight: 700, marginBottom: '1rem', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <BookOpen size={14} /> Sources
+            </div>
+            {kbSources.length === 0 ? (
+              <div style={{ fontSize: '0.78rem', color: 'var(--text-tertiary)' }}>
+                Sources from the knowledge base will appear here after each answer.
               </div>
-            ))}
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                {kbSources.map(s => (
+                  <div
+                    key={s.title}
+                    onClick={() => s.route && navigate(s.route)}
+                    style={{
+                      padding: '0.6rem 0.75rem',
+                      background: 'var(--surface-base)',
+                      border: '1px solid var(--surface-border)',
+                      borderRadius: '8px',
+                      cursor: s.route ? 'pointer' : 'default',
+                    }}
+                  >
+                    <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                      {s.title}
+                      {s.route && <ExternalLink size={10} style={{ color: 'var(--primary-light)', flexShrink: 0 }} />}
+                    </div>
+                    <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', marginTop: '0.2rem' }}>
+                      {s.module}{s.route ? ` · ${s.route}` : ''}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
-        </div>
+        ) : (
+          <div style={card}>
+            <div style={{ fontWeight: 700, marginBottom: '1rem', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <RefreshCw size={14} /> Live Data Sources
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+              {[
+                { icon: <TrendingUp size={13} />, label: 'Invoices & Revenue', color: '#10b981' },
+                { icon: <Users size={13} />, label: 'Retailer Profiles', color: '#6366f1' },
+                { icon: <Package size={13} />, label: 'Inventory & Stock', color: '#f59e0b' },
+                { icon: <AlertCircle size={13} />, label: 'Outstanding Payments', color: '#ef4444' },
+              ].map(s => (
+                <div key={s.label} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
+                  <span style={{ color: s.color }}>{s.icon}</span>
+                  {s.label}
+                  <span style={{ marginLeft: 'auto', width: 6, height: 6, borderRadius: '50%', background: loadingContext ? '#f59e0b' : s.color }} />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Security badge */}
         <div style={{ ...card, fontSize: '0.75rem', color: 'var(--text-tertiary)', lineHeight: 1.5, display: 'flex', alignItems: 'flex-start', gap: '0.5rem' }}>
           <Shield size={14} style={{ color: '#10b981', flexShrink: 0, marginTop: '2px' }} />
-          <span><strong style={{ color: '#10b981' }}>Secure</strong> · AI powered by GPT-4o mini via encrypted Cloud Function. Your API key is never exposed to the browser.</span>
+          <span>
+            <strong style={{ color: '#10b981' }}>Secure</strong> · {isKB
+              ? 'Answers drawn from verified FIINNY documentation via encrypted Cloud Function.'
+              : 'AI powered by GPT-4o mini via encrypted Cloud Function. Your API key is never exposed to the browser.'}
+          </span>
         </div>
       </div>
 
