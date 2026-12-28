@@ -49,6 +49,16 @@
         "region": "asia-south1"
       },
       {
+        "source": "/api/krishidukan/sync-inventory",
+        "function": "syncKrishiDukanInventory",
+        "region": "asia-south1"
+      },
+      {
+        "source": "/api/krishidukan/import-orders",
+        "function": "importKdOrders",
+        "region": "asia-south1"
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }

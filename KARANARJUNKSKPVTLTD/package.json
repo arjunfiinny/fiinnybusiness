@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "dev:uat": "vite --mode uat",
+    "dev:local": "vite --mode emulator",
     "build": "tsc -b && vite build",
     "build:uat": "tsc -b && vite build --mode uat",
     "lint": "eslint .",

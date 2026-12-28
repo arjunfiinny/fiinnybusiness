@@ -1,7 +1,7 @@
 import { isLiveSalesOrder, resolveOnlineAmount } from '../utils/salesReport';
 import { useState, useEffect, useRef } from 'react';
 import { ShoppingCart, Plus, Edit2, Trash2, Loader2, Save, X, Download, FileSpreadsheet, FileText } from 'lucide-react';
-import { query, onSnapshot, addDoc, updateDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, query, onSnapshot, addDoc, updateDoc, deleteDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useAuth } from '../contexts/AuthContext';
 import { getTenantCollection, getTenantDoc } from '../utils/tenantPath';
@@ -53,8 +53,199 @@ export interface OnlineOrder {
     createdAt?: any;
 }
 
+// ─── KrishiDukan orders tab ───────────────────────────────────────────────────
+
+interface KdOrderDoc {
+    id: string;
+    kdOrderId: string;
+    status: string;
+    isTerminal: boolean;
+    createdAt: { toDate(): Date } | null;
+    customerName: string;
+    customerPhone: string;
+    items: { name: string; qty: number; variantUnit: string | null; price: number; lineTotal: number }[];
+    grandTotal: number;
+    payment: { status: string; mode: string | null } | null;
+    invoiceNumber: string | null;
+}
+
+const KD_STATUS_COLORS: Record<string, { bg: string; color: string }> = {
+    placed:           { bg: '#eff6ff', color: '#1d4ed8' },
+    accepted:         { bg: '#ecfdf5', color: '#059669' },
+    dispatched:       { bg: '#f0fdf4', color: '#16a34a' },
+    out_for_delivery: { bg: '#fef3c7', color: '#d97706' },
+    delivered:        { bg: '#dcfce7', color: '#15803d' },
+    rejected:         { bg: '#fee2e2', color: '#dc2626' },
+    cancelled:        { bg: '#f3f4f6', color: '#6b7280' },
+    reassigning:      { bg: '#fefce8', color: '#ca8a04' },
+};
+
+function KdOrdersTab({ tenantId }: { tenantId: string }) {
+    const [kdOrders, setKdOrders] = useState<KdOrderDoc[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [expanded, setExpanded] = useState<string | null>(null);
+
+    useEffect(() => {
+        const unsub = onSnapshot(
+            collection(db, 'tenants', tenantId, 'kdOrders'),
+            snap => {
+                const sorted = (snap.docs.map(d => ({ id: d.id, ...d.data() })) as KdOrderDoc[])
+                    .sort((a, b) => {
+                        const ta = a.createdAt?.toDate?.().getTime() ?? 0;
+                        const tb = b.createdAt?.toDate?.().getTime() ?? 0;
+                        return tb - ta;
+                    });
+                setKdOrders(sorted);
+                setLoading(false);
+            },
+            err => {
+                console.error('[KdOrdersTab] onSnapshot error:', err.code, err.message);
+                setLoading(false);
+            }
+        );
+        return unsub;
+    }, [tenantId]);
+
+    if (loading) return <div style={{ padding: 32, color: '#9ca3af', textAlign: 'center' }}>Loading KrishiDukan orders…</div>;
+
+    return (
+        <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', whiteSpace: 'nowrap' }}>
+                <thead>
+                    <tr style={{ borderBottom: '1px solid var(--surface-border)', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
+                        <th style={{ padding: '1rem', fontWeight: 600 }}>Customer</th>
+                        <th style={{ padding: '1rem', fontWeight: 600 }}>Phone</th>
+                        <th style={{ padding: '1rem', fontWeight: 600 }}>Products</th>
+                        <th style={{ padding: '1rem', fontWeight: 600, textAlign: 'right' }}>Amount</th>
+                        <th style={{ padding: '1rem', fontWeight: 600 }}>Source</th>
+                        <th style={{ padding: '1rem', fontWeight: 600 }}>Payment</th>
+                        <th style={{ padding: '1rem', fontWeight: 600 }}>Packages</th>
+                        <th style={{ padding: '1rem', fontWeight: 600 }}>Courier</th>
+                        <th style={{ padding: '1rem', fontWeight: 600, textAlign: 'center' }}>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {kdOrders.length === 0 ? (
+                        <tr>
+                            <td colSpan={9} style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-tertiary)' }}>
+                                <ShoppingCart size={48} style={{ margin: '0 auto 1rem', opacity: 0.2 }} />
+                                <p>No KrishiDukan orders yet. Go to <a href="/krishidukan" style={{ color: 'var(--primary)' }}>KrishiDukan</a> → Sync Orders.</p>
+                            </td>
+                        </tr>
+                    ) : kdOrders.flatMap(order => {
+                        const sc = KD_STATUS_COLORS[order.status] ?? { bg: '#f3f4f6', color: '#374151' };
+                        const date = order.createdAt ? order.createdAt.toDate().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+                        const isOpen = expanded === order.id;
+                        const tracking = (order as unknown as { tracking?: { url?: string } }).tracking;
+                        const rows = [
+                            <tr
+                                key={order.id}
+                                style={{ borderBottom: '1px solid var(--surface-border)', transition: 'background-color 0.2s' }}
+                                onMouseOver={e => (e.currentTarget.style.backgroundColor = 'var(--surface-raised)')}
+                                onMouseOut={e => (e.currentTarget.style.backgroundColor = 'transparent')}
+                            >
+                                <td style={{ padding: '1rem', fontWeight: 500, color: 'var(--text-primary)' }}>
+                                    <div>{order.customerName || '—'}</div>
+                                    <div style={{ marginTop: 3 }}>
+                                        <span style={{ padding: '1px 7px', borderRadius: 10, fontSize: 11, fontWeight: 600, background: sc.bg, color: sc.color }}>
+                                            {order.status.replace(/_/g, ' ')}
+                                        </span>
+                                    </div>
+                                    <div style={{ fontSize: '0.72rem', color: 'var(--text-tertiary)', marginTop: 2 }}>{date}</div>
+                                </td>
+                                <td style={{ padding: '1rem', color: 'var(--text-secondary)' }}>{order.customerPhone || '—'}</td>
+                                <td style={{ padding: '1rem', color: 'var(--text-secondary)' }}>
+                                    <div style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap', maxWidth: 220 }}>
+                                        {order.items.slice(0, 3).map((item, i) => (
+                                            <span key={i} style={{ background: 'var(--surface-raised)', padding: '2px 6px', borderRadius: 4, fontSize: '0.75rem' }}>
+                                                {item.qty}× {item.name}{item.variantUnit ? ` (${item.variantUnit})` : ''}
+                                            </span>
+                                        ))}
+                                        {order.items.length > 3 && (
+                                            <span style={{ background: 'var(--surface-raised)', padding: '2px 6px', borderRadius: 4, fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>
+                                                +{order.items.length - 3} more
+                                            </span>
+                                        )}
+                                    </div>
+                                </td>
+                                <td style={{ padding: '1rem', textAlign: 'right', fontWeight: 600, color: 'var(--primary-light)' }}>
+                                    ₹{order.grandTotal.toLocaleString('en-IN')}
+                                </td>
+                                <td style={{ padding: '1rem' }}>
+                                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: 'rgba(21,128,61,0.1)', color: '#15803d', padding: '4px 10px', borderRadius: 12, fontSize: '0.82rem', fontWeight: 600 }}>
+                                        🌾 KrishiDukan
+                                    </span>
+                                </td>
+                                <td style={{ padding: '1rem', fontSize: '0.85rem' }}>
+                                    {order.payment ? (
+                                        <>
+                                            <div style={{ fontWeight: 600, color: order.payment.status === 'paid' ? '#15803d' : 'var(--text-primary)' }}>
+                                                {order.payment.status}
+                                            </div>
+                                            {order.payment.mode && <div style={{ fontSize: '0.75rem', color: 'var(--text-tertiary)' }}>{order.payment.mode}</div>}
+                                        </>
+                                    ) : '—'}
+                                </td>
+                                <td style={{ padding: '1rem', color: 'var(--text-tertiary)', fontSize: '0.85rem' }}>—</td>
+                                <td style={{ padding: '1rem', fontSize: '0.85rem' }}>
+                                    {tracking?.url ? (
+                                        <a href={tracking.url} target="_blank" rel="noreferrer" style={{ color: '#2563eb', fontSize: '0.8rem' }}>Track →</a>
+                                    ) : '—'}
+                                </td>
+                                <td style={{ padding: '1rem', textAlign: 'center' }}>
+                                    <button
+                                        onClick={() => setExpanded(isOpen ? null : order.id)}
+                                        style={{ background: 'var(--surface-raised)', border: '1px solid var(--surface-border)', borderRadius: 6, padding: '4px 12px', fontSize: '0.8rem', cursor: 'pointer', color: 'var(--text-primary)' }}
+                                    >
+                                        {isOpen ? 'Close' : 'View'}
+                                    </button>
+                                </td>
+                            </tr>
+                        ];
+                        if (isOpen) {
+                            rows.push(
+                                <tr key={`${order.id}-detail`} style={{ background: 'var(--surface-raised)' }}>
+                                    <td colSpan={9} style={{ padding: '0.75rem 1rem 1rem 1rem' }}>
+                                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem' }}>
+                                            <thead>
+                                                <tr style={{ color: 'var(--text-secondary)' }}>
+                                                    {['Item', 'Variant', 'Qty', 'Price', 'Total'].map(h => (
+                                                        <th key={h} style={{ padding: '4px 8px', textAlign: h === 'Item' || h === 'Variant' ? 'left' : 'right', fontWeight: 600 }}>{h}</th>
+                                                    ))}
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {order.items.map((item, i) => (
+                                                    <tr key={i} style={{ borderTop: '1px solid var(--surface-border)' }}>
+                                                        <td style={{ padding: '5px 8px' }}>{item.name}</td>
+                                                        <td style={{ padding: '5px 8px', color: 'var(--text-tertiary)' }}>{item.variantUnit || '—'}</td>
+                                                        <td style={{ padding: '5px 8px', textAlign: 'right' }}>{item.qty}</td>
+                                                        <td style={{ padding: '5px 8px', textAlign: 'right' }}>₹{item.price}</td>
+                                                        <td style={{ padding: '5px 8px', textAlign: 'right', fontWeight: 600 }}>₹{item.lineTotal || item.price * item.qty}</td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                        {order.invoiceNumber && (
+                                            <div style={{ marginTop: 8, fontSize: '0.78rem', color: 'var(--text-tertiary)' }}>Invoice: {order.invoiceNumber}</div>
+                                        )}
+                                    </td>
+                                </tr>
+                            );
+                        }
+                        return rows;
+                    })}
+                </tbody>
+            </table>
+        </div>
+    );
+}
+
+// ─── Main page ────────────────────────────────────────────────────────────────
+
 export default function OnlineOrdersPage() {
     const { userRole, tenantId, tenantData } = useAuth();
+    const [activeTab, setActiveTab] = useState<'manual' | 'krishidukan'>('manual');
     const [orders, setOrders] = useState<OnlineOrder[]>([]);
     const [loading, setLoading] = useState(true);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -367,6 +558,24 @@ export default function OnlineOrdersPage() {
                         <ShoppingCart size={32} /> Online Orders
                     </h1>
                     <p style={{ color: 'var(--text-secondary)' }}>Manage D2C online orders, tracking, and B2C invoices.</p>
+                    {/* Tab switcher */}
+                    <div style={{ display: 'flex', gap: 4, marginTop: 12, background: '#f3f4f6', borderRadius: 8, padding: 4, width: 'fit-content' }}>
+                        {(['manual', 'krishidukan'] as const).map(tab => (
+                            <button
+                                key={tab}
+                                onClick={() => setActiveTab(tab)}
+                                style={{
+                                    padding: '5px 16px', borderRadius: 6, border: 'none', fontSize: 13, fontWeight: 600,
+                                    cursor: 'pointer', transition: 'all 0.15s',
+                                    background: activeTab === tab ? '#fff' : 'transparent',
+                                    color: activeTab === tab ? '#111827' : '#6b7280',
+                                    boxShadow: activeTab === tab ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
+                                }}
+                            >
+                                {tab === 'manual' ? 'Manual' : '🌾 KrishiDukan'}
+                            </button>
+                        ))}
+                    </div>
                 </div>
                 {userRole === 'admin' && (
                     <div style={{ display: 'flex', gap: '0.75rem' }}>
@@ -390,7 +599,13 @@ export default function OnlineOrdersPage() {
                 )}
             </div>
 
-            <div className="glass-panel" style={{ overflowX: 'auto' }}>
+            {activeTab === 'krishidukan' && tenantId && (
+                <div className="glass-panel">
+                    <KdOrdersTab tenantId={tenantId} />
+                </div>
+            )}
+
+            {activeTab === 'manual' && <div className="glass-panel" style={{ overflowX: 'auto' }}>
                 <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', whiteSpace: 'nowrap' }}>
                     <thead>
                         <tr style={{ borderBottom: '1px solid var(--surface-border)', color: 'var(--text-secondary)', fontSize: '0.85rem' }}>
@@ -508,7 +723,7 @@ export default function OnlineOrdersPage() {
                         )}
                     </tbody>
                 </table>
-            </div>
+            </div>}
 
             {/* Modal */}
             {isModalOpen && (
