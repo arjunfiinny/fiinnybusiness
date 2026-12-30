@@ -3,4 +3,4 @@
 // Only those two entry points read this flag. The /ai-advisor page, route,
 // permissions and the karanArjunAI backend are untouched, so setting this back
 // to true restores both entry points exactly as they were.
-export const AI_ADVISOR_ENABLED = false;
+export const AI_ADVISOR_ENABLED = true;

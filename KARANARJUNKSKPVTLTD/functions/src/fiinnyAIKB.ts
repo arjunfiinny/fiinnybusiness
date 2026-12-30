@@ -4,6 +4,7 @@ import { getFirestore, FieldValue } from "firebase-admin/firestore";
 import { getAuth } from "firebase-admin/auth";
 import { getStorage } from "firebase-admin/storage";
 import * as https from "https";
+import { GoogleAuth } from "google-auth-library";
 
 const openAiKey = defineSecret("OPENAI_API_KEY");
 const storageBucket = defineString("STORAGE_BUCKET");
@@ -181,25 +182,15 @@ function httpsPost<T>(hostname: string, path: string, body: object, token: strin
   });
 }
 
+const _googleAuth = new GoogleAuth({
+  scopes: "https://www.googleapis.com/auth/cloud-platform",
+});
+
 async function getMetadataToken(): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const req = https.request(
-      {
-        hostname: "metadata.google.internal",
-        path: "/computeMetadata/v1/instance/service-accounts/default/token",
-        headers: { "Metadata-Flavor": "Google" },
-      },
-      res => {
-        let data = "";
-        res.on("data", chunk => (data += chunk));
-        res.on("end", () => {
-          try { resolve(JSON.parse(data).access_token as string); } catch (e) { reject(e); }
-        });
-      },
-    );
-    req.on("error", reject);
-    req.end();
-  });
+  const client = await _googleAuth.getClient();
+  const tokenResponse = await client.getAccessToken();
+  if (!tokenResponse.token) throw new Error("Failed to obtain GCP access token");
+  return tokenResponse.token;
 }
 
 async function embedQuery(text: string): Promise<number[]> {
@@ -293,7 +284,11 @@ ${contextBlocks}`;
     apiKey,
   );
 
-  return res.choices?.[0]?.message?.content ?? "I was unable to generate a response. Please try again.";
+  if (!res.choices?.[0]) {
+    console.error("[fiinnyAIKB] OpenAI response missing choices:", JSON.stringify(res));
+    return "I was unable to generate a response. Please try again.";
+  }
+  return res.choices[0].message.content;
 }
 
 // ─── Cloud Function ───────────────────────────────────────────────────────────
@@ -390,7 +385,8 @@ export const fiinnyAIKnowledgeQuery = onRequest(
     try {
       const queryEmbedding = await embedQuery(question);
       topChunks = await retrieve(question, queryEmbedding, chunks, userRole);
-    } catch {
+    } catch (err) {
+      console.error("[fiinnyAIKB] embed/retrieve failed:", err);
       res.status(500).json({ error: "Retrieval failed. Please try again." });
       return;
     }
@@ -410,7 +406,8 @@ export const fiinnyAIKnowledgeQuery = onRequest(
     let answer: string;
     try {
       answer = await generateAnswer(question, topChunks, conversationHistory, userRole, apiKey);
-    } catch {
+    } catch (err) {
+      console.error("[fiinnyAIKB] generateAnswer failed:", err);
       res.status(500).json({ error: "AI generation failed. Please try again." });
       return;
     }

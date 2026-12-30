@@ -19,6 +19,7 @@ import { AI_ADVISOR_ENABLED } from './config/featureFlags';
 import { SchemaProvider } from './contexts/SchemaContext';
 import { ToastProvider } from './contexts/ToastContext';
 import ToastContainer from './components/ToastContainer';
+import ERPHelpWidget from './components/ERPHelpWidget';
 
 // ✅ Code splitting — each page is a separate JS chunk loaded on demand
 // Reduces initial bundle from 2.4MB → ~400KB
@@ -300,7 +301,7 @@ function Layout({ children, currentTheme, toggleTheme }: { children: React.React
     { path: '/pricing', icon: <Star size={19} />, label: '⭐ Upgrade Plan', screenKey: 'analytics' },
     { path: '/modules', icon: <Package size={19} />, label: '🧩 Module Marketplace', screenKey: 'analytics' },
     { path: '/payment-links', icon: <Link2 size={19} />, label: '💳 Payment Links', screenKey: 'worklist' },
-    { path: '/ai-advisor', icon: <Bot size={19} />, label: '🤖 AI Advisor', screenKey: 'analytics' },
+    { path: '/ai-advisor', icon: <Bot size={19} />, label: '🤖 ERP Bot', screenKey: 'analytics' },
     { path: '/returns', icon: <ReceiptText size={19} />, label: 'New Sales Return', screenKey: 'pos' },
     { path: '/loyalty', icon: <Star size={19} />, label: 'Loyalty & Memberships', screenKey: 'loyalty' },
     // TEMPORARILY DISABLED (2026-07-06)
@@ -324,7 +325,7 @@ function Layout({ children, currentTheme, toggleTheme }: { children: React.React
 
   // TEMPORARILY HIDDEN (2026-12-19): routes and pages preserved; remove paths from
   // this list to restore a module in the nav without any other changes.
-  const TEMP_HIDDEN_NAV_PATHS = ['/barcode', '/modules', '/payment-links', '/ai-advisor', '/returns'];
+  const TEMP_HIDDEN_NAV_PATHS = ['/barcode', '/modules', '/payment-links', '/returns'];
 
   const navItems = mainNavItems.filter(item => {
     if (!AI_ADVISOR_ENABLED && item.path === '/ai-advisor') return false; // see config/featureFlags.ts
@@ -621,6 +622,7 @@ function App() {
               <ToastContainer />
               <OfflineBanner />
               <CookieBanner />
+              <ERPHelpWidget />
 
             </ToastProvider>
           </SchemaProvider>

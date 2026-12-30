@@ -49,6 +49,13 @@
         "region": "asia-south1"
       },
       {
+        "source": "/api/ai/kb",
+        "run": {
+          "serviceId": "fiinnyaiknowledgequery",
+          "region": "us-central1"
+        }
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }

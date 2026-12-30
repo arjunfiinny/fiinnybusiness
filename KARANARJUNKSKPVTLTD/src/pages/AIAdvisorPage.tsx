@@ -7,7 +7,7 @@ import { db } from '../firebase';
 import { useAuth } from '../contexts/AuthContext';
 import { getTenantCollection } from '../utils/tenantPath';
 import { askKnowledgeBase, type KBSource } from '../utils/aiKBClient';
-import { Bot, Send, Loader2, Sparkles, TrendingUp, Users, Package, AlertCircle, RefreshCw, Shield, BookOpen, BarChart2, ExternalLink } from 'lucide-react';
+import { Bot, Send, Loader2, Sparkles, TrendingUp, Users, Package, AlertCircle, RefreshCw, Shield, BookOpen, BarChart2, ExternalLink, ArrowLeft } from 'lucide-react';
 
 interface Message {
   id: string;
@@ -16,7 +16,7 @@ interface Message {
   ts: number;
 }
 
-type Mode = 'data' | 'kb';
+type Mode = 'data' | 'kb' | null;
 
 const DATA_QUICK_PROMPTS = [
   { label: '📦 Top selling products', prompt: 'What are my top selling products this month?' },
@@ -36,7 +36,6 @@ const KB_QUICK_PROMPTS = [
   { label: '📊 Check outstanding', prompt: 'How do I check which retailers have outstanding payments?' },
 ];
 
-// ✅ Secure Cloud Function URL — OpenAI key lives server-side only
 const CLOUD_FN_URL = 'https://us-central1-lifemap-72b21.cloudfunctions.net/karanArjunAIChat';
 
 async function buildBusinessContext(tenantId: string): Promise<string> {
@@ -180,18 +179,131 @@ function renderMarkdown(text: string): string {
     .replace(/\n/g, '<br/>');
 }
 
-export default function AIAdvisorPage() {
-  const { tenantId } = useAuth();
-  const navigate = useNavigate();
-  const [mode, setMode] = useState<Mode>('data');
-  const [messages, setMessages] = useState<Message[]>([
+// ─── Landing: mode selection ───────────────────────────────────────────────
+
+interface LandingProps {
+  onSelect: (mode: 'data' | 'kb') => void;
+  businessName?: string;
+}
+
+function ModeLanding({ onSelect, businessName }: LandingProps) {
+  const modes = [
     {
-      id: '0',
-      role: 'assistant',
-      content: '## 👋 Hi! I\'m your AI Business Advisor.\n\nI have access to your live business data — invoices, inventory, retailers, and cashflow. Ask me anything about your business!',
-      ts: Date.now(),
-    }
-  ]);
+      key: 'data' as const,
+      icon: <BarChart2 size={32} />,
+      accent: '#10b981',
+      accentSoft: 'hsla(152,60%,40%,0.08)',
+      title: 'Business Advisor',
+      subtitle: 'Insights from your live data',
+      description: 'Ask questions about your revenue, stock levels, overdue payments, and top-performing retailers. Powered by real-time Firestore data.',
+      examples: ['What are my top products this month?', 'Which retailers have overdue payments?', 'Which stock needs reordering?'],
+      cta: 'Analyse my business',
+    },
+    {
+      key: 'kb' as const,
+      icon: <BookOpen size={32} />,
+      accent: '#6366f1',
+      accentSoft: 'hsla(240,60%,55%,0.08)',
+      title: 'ERP Help',
+      subtitle: 'How-to guides & feature docs',
+      description: 'Get step-by-step walkthroughs for any FIINNY feature — billing, inventory, reports, user roles, and more. Answers only from verified documentation.',
+      examples: ['How do I create a GST invoice?', 'How do I add a staff member?', 'How do I print barcode labels?'],
+      cta: 'Ask a how-to question',
+    },
+  ];
+
+  return (
+    <div className="animate-fade-in" style={{ maxWidth: 820, margin: '0 auto', padding: '2.5rem 1rem' }}>
+      {/* Header */}
+      <div style={{ textAlign: 'center', marginBottom: '2.5rem' }}>
+        <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 56, height: 56, borderRadius: '16px', background: 'linear-gradient(135deg, #10b981, #6366f1)', color: '#fff', marginBottom: '1rem' }}>
+          <Bot size={28} />
+        </div>
+        <h1 style={{ fontSize: '1.6rem', fontWeight: 800, margin: '0 0 0.4rem' }}>ERP Bot</h1>
+        <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', margin: 0 }}>
+          {businessName ? `${businessName}'s AI assistant` : 'Your AI assistant'} — choose what you need help with
+        </p>
+      </div>
+
+      {/* Mode cards */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem' }}>
+        {modes.map(m => (
+          <button
+            key={m.key}
+            onClick={() => onSelect(m.key)}
+            style={{
+              textAlign: 'left',
+              background: 'var(--surface-raised)',
+              border: `1.5px solid var(--surface-border)`,
+              borderRadius: '20px',
+              padding: '1.75rem',
+              cursor: 'pointer',
+              font: 'inherit',
+              transition: 'all 0.18s',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '1rem',
+            }}
+            onMouseEnter={e => {
+              (e.currentTarget as HTMLButtonElement).style.borderColor = m.accent;
+              (e.currentTarget as HTMLButtonElement).style.background = m.accentSoft;
+              (e.currentTarget as HTMLButtonElement).style.transform = 'translateY(-2px)';
+              (e.currentTarget as HTMLButtonElement).style.boxShadow = `0 8px 24px ${m.accent}22`;
+            }}
+            onMouseLeave={e => {
+              (e.currentTarget as HTMLButtonElement).style.borderColor = 'var(--surface-border)';
+              (e.currentTarget as HTMLButtonElement).style.background = 'var(--surface-raised)';
+              (e.currentTarget as HTMLButtonElement).style.transform = 'none';
+              (e.currentTarget as HTMLButtonElement).style.boxShadow = 'none';
+            }}
+          >
+            {/* Icon + name */}
+            <div>
+              <div style={{ color: m.accent, marginBottom: '0.75rem' }}>{m.icon}</div>
+              <div style={{ fontWeight: 800, fontSize: '1.1rem', marginBottom: '0.2rem' }}>{m.title}</div>
+              <div style={{ fontSize: '0.8rem', color: m.accent, fontWeight: 600 }}>{m.subtitle}</div>
+            </div>
+
+            {/* Description */}
+            <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', lineHeight: 1.55, margin: 0 }}>
+              {m.description}
+            </p>
+
+            {/* Example questions */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+              {m.examples.map(ex => (
+                <div key={ex} style={{ fontSize: '0.78rem', color: 'var(--text-tertiary)', display: 'flex', alignItems: 'flex-start', gap: '0.4rem' }}>
+                  <span style={{ color: m.accent, flexShrink: 0, marginTop: '1px' }}>›</span>
+                  <span>{ex}</span>
+                </div>
+              ))}
+            </div>
+
+            {/* CTA */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginTop: 'auto' }}>
+              <span style={{ fontSize: '0.82rem', fontWeight: 700, color: m.accent }}>{m.cta}</span>
+              <span style={{ fontSize: '1.1rem', color: m.accent }}>→</span>
+            </div>
+          </button>
+        ))}
+      </div>
+
+      {/* Footer note */}
+      <div style={{ textAlign: 'center', marginTop: '1.5rem', fontSize: '0.75rem', color: 'var(--text-tertiary)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}>
+        <Shield size={12} style={{ color: '#10b981' }} />
+        Secure · AI responses via encrypted Cloud Function · API keys never exposed to browser
+      </div>
+    </div>
+  );
+}
+
+// ─── Main page component ───────────────────────────────────────────────────
+
+export default function AIAdvisorPage() {
+  const { tenantId, tenantData } = useAuth();
+  const navigate = useNavigate();
+  const [mode, setMode] = useState<Mode>(null);
+  const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [context, setContext] = useState('');
@@ -211,8 +323,7 @@ export default function AIAdvisorPage() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  // Reset conversation when switching modes
-  const switchMode = (next: Mode) => {
+  const enterMode = (next: 'data' | 'kb') => {
     setMode(next);
     setKbSources([]);
     setMessages([{
@@ -256,7 +367,6 @@ export default function AIAdvisorPage() {
     setLoading(false);
   };
 
-  // Intercept clicks on SPA navigation links rendered inside chat bubbles
   const handleBubbleClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const target = e.target as HTMLElement;
     const anchor = target.closest('a[data-spa-link]') as HTMLAnchorElement | null;
@@ -269,50 +379,58 @@ export default function AIAdvisorPage() {
     }
   };
 
-  const card = { background: 'var(--surface-raised)', border: '1px solid var(--surface-border)', borderRadius: '16px', padding: '1.5rem' };
-  const quickPrompts = mode === 'kb' ? KB_QUICK_PROMPTS : DATA_QUICK_PROMPTS;
+  if (mode === null) {
+    const bizName = tenantData?.businessName;
+    return <ModeLanding onSelect={enterMode} businessName={bizName} />;
+  }
+
   const isKB = mode === 'kb';
+  const accent = isKB ? '#6366f1' : '#10b981';
+  const accentSoft = isKB ? 'hsla(240,60%,55%,0.08)' : 'hsla(152,60%,40%,0.08)';
+  const quickPrompts = isKB ? KB_QUICK_PROMPTS : DATA_QUICK_PROMPTS;
+  const card = { background: 'var(--surface-raised)', border: '1px solid var(--surface-border)', borderRadius: '16px', padding: '1.5rem' };
 
   return (
     <div className="animate-fade-in" style={{ maxWidth: '1100px', margin: '0 auto', display: 'grid', gridTemplateColumns: '1fr 320px', gap: '1.5rem', height: 'calc(100vh - 120px)' }}>
 
       {/* Chat Area */}
       <div style={{ display: 'flex', flexDirection: 'column', ...card, padding: 0, overflow: 'hidden' }}>
+
         {/* Header */}
-        <div style={{ padding: '1.25rem 1.5rem', borderBottom: '1px solid var(--surface-border)', background: 'linear-gradient(135deg, hsla(152,60%,40%,0.08), hsla(260,60%,50%,0.06))' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.9rem' }}>
-            <div style={{ width: 40, height: 40, borderRadius: '12px', background: 'linear-gradient(135deg, #10b981, #6366f1)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff' }}>
-              <Bot size={22} />
-            </div>
-            <div>
-              <div style={{ fontWeight: 800, fontSize: '1rem' }}>AI Advisor</div>
-              <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                <div style={{ width: 6, height: 6, borderRadius: '50%', background: loadingContext && !isKB ? '#f59e0b' : '#10b981' }} />
-                {isKB ? 'ERP Knowledge Base · GPT-4o mini' : (loadingContext ? 'Loading your business data...' : 'Live data connected · GPT-4o mini')}
+        <div style={{ padding: '1.25rem 1.5rem', borderBottom: '1px solid var(--surface-border)', background: accentSoft }}>
+          {/* Top row: back + mode info */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.5rem' }}>
+            <button
+              onClick={() => setMode(null)}
+              title="Back to mode selection"
+              style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', background: 'transparent', border: '1px solid var(--surface-border)', borderRadius: '8px', padding: '0.3rem 0.6rem', cursor: 'pointer', font: 'inherit', fontSize: '0.75rem', color: 'var(--text-secondary)', flexShrink: 0 }}
+            >
+              <ArrowLeft size={13} /> Back
+            </button>
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flex: 1 }}>
+              <div style={{ width: 36, height: 36, borderRadius: '10px', background: `linear-gradient(135deg, ${accent}, ${isKB ? '#8b5cf6' : '#6366f1'})`, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', flexShrink: 0 }}>
+                {isKB ? <BookOpen size={18} /> : <BarChart2 size={18} />}
+              </div>
+              <div>
+                <div style={{ fontWeight: 800, fontSize: '0.95rem', color: accent }}>
+                  {isKB ? 'ERP Help' : 'Business Advisor'}
+                </div>
+                <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                  <div style={{ width: 5, height: 5, borderRadius: '50%', background: !isKB && loadingContext ? '#f59e0b' : accent }} />
+                  {isKB ? 'ERP Knowledge Base · GPT-4o mini' : (loadingContext ? 'Loading your business data…' : 'Live data connected · GPT-4o mini')}
+                </div>
               </div>
             </div>
-          </div>
-          {/* Mode toggle */}
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
-            {([['data', BarChart2, 'Business Advisor'], ['kb', BookOpen, 'ERP Help']] as const).map(([m, Icon, label]) => (
-              <button
-                key={m}
-                onClick={() => switchMode(m)}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: '0.4rem',
-                  padding: '0.4rem 0.9rem',
-                  borderRadius: '20px',
-                  border: mode === m ? 'none' : '1px solid var(--surface-border)',
-                  background: mode === m ? 'var(--primary-light)' : 'transparent',
-                  color: mode === m ? '#fff' : 'var(--text-secondary)',
-                  cursor: 'pointer', font: 'inherit', fontSize: '0.78rem', fontWeight: 600,
-                  transition: 'all 0.15s',
-                }}
-              >
-                <Icon size={13} />
-                {label}
-              </button>
-            ))}
+
+            {/* Switch to other mode */}
+            <button
+              onClick={() => enterMode(isKB ? 'data' : 'kb')}
+              style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', background: 'transparent', border: `1px solid ${accent}44`, borderRadius: '8px', padding: '0.3rem 0.7rem', cursor: 'pointer', font: 'inherit', fontSize: '0.72rem', color: accent, flexShrink: 0, fontWeight: 600 }}
+            >
+              {isKB ? <BarChart2 size={12} /> : <BookOpen size={12} />}
+              {isKB ? 'Business Advisor' : 'ERP Help'}
+            </button>
           </div>
         </div>
 
@@ -320,13 +438,13 @@ export default function AIAdvisorPage() {
         <div style={{ flex: 1, overflowY: 'auto', padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
           {messages.map(msg => (
             <div key={msg.id} style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-start', flexDirection: msg.role === 'user' ? 'row-reverse' : 'row' }}>
-              <div style={{ width: 32, height: 32, borderRadius: '10px', background: msg.role === 'assistant' ? 'linear-gradient(135deg, #10b981, #6366f1)' : 'var(--primary-light)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', flexShrink: 0, fontSize: '0.75rem', fontWeight: 700 }}>
-                {msg.role === 'assistant' ? <Bot size={16} /> : 'ME'}
+              <div style={{ width: 32, height: 32, borderRadius: '10px', background: msg.role === 'assistant' ? `linear-gradient(135deg, ${accent}, ${isKB ? '#8b5cf6' : '#6366f1'})` : accent, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', flexShrink: 0, fontSize: '0.75rem', fontWeight: 700 }}>
+                {msg.role === 'assistant' ? (isKB ? <BookOpen size={15} /> : <BarChart2 size={15} />) : 'ME'}
               </div>
               <div
                 onClick={handleBubbleClick}
                 style={{
-                  background: msg.role === 'user' ? 'var(--primary-light)' : 'var(--surface-base)',
+                  background: msg.role === 'user' ? accent : 'var(--surface-base)',
                   color: msg.role === 'user' ? '#fff' : 'var(--text-primary)',
                   padding: '0.75rem 1rem', borderRadius: msg.role === 'user' ? '14px 4px 14px 14px' : '4px 14px 14px 14px',
                   maxWidth: '80%', fontSize: '0.9rem', lineHeight: 1.6,
@@ -338,12 +456,12 @@ export default function AIAdvisorPage() {
           ))}
           {loading && (
             <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'flex-start' }}>
-              <div style={{ width: 32, height: 32, borderRadius: '10px', background: 'linear-gradient(135deg, #10b981, #6366f1)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', flexShrink: 0 }}>
-                <Bot size={16} />
+              <div style={{ width: 32, height: 32, borderRadius: '10px', background: `linear-gradient(135deg, ${accent}, #6366f1)`, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', flexShrink: 0 }}>
+                {isKB ? <BookOpen size={15} /> : <BarChart2 size={15} />}
               </div>
               <div style={{ background: 'var(--surface-base)', border: '1px solid var(--surface-border)', padding: '0.75rem 1rem', borderRadius: '4px 14px 14px 14px', display: 'flex', gap: '4px', alignItems: 'center' }}>
                 {[0, 1, 2].map(i => (
-                  <div key={i} style={{ width: 6, height: 6, borderRadius: '50%', background: '#10b981', animation: `bounce 1s infinite ${i * 0.15}s` }} />
+                  <div key={i} style={{ width: 6, height: 6, borderRadius: '50%', background: accent, animation: `bounce 1s infinite ${i * 0.15}s` }} />
                 ))}
               </div>
             </div>
@@ -365,7 +483,7 @@ export default function AIAdvisorPage() {
           <button
             onClick={() => send()}
             disabled={!input.trim() || loading || (!isKB && loadingContext)}
-            style={{ padding: '0 1.25rem', background: 'var(--primary-light)', color: '#fff', border: 'none', borderRadius: '10px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+            style={{ padding: '0 1.25rem', background: accent, color: '#fff', border: 'none', borderRadius: '10px', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
           >
             {loading ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
           </button>
@@ -374,6 +492,7 @@ export default function AIAdvisorPage() {
 
       {/* Right Sidebar */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', overflowY: 'auto' }}>
+
         {/* Quick Prompts */}
         <div style={card}>
           <div style={{ fontWeight: 700, marginBottom: '1rem', display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.9rem' }}>
@@ -393,7 +512,7 @@ export default function AIAdvisorPage() {
           </div>
         </div>
 
-        {/* Sources (KB mode) or Data Sources (data mode) */}
+        {/* Sources (KB) or Live Data Sources (data) */}
         {isKB ? (
           <div style={card}>
             <div style={{ fontWeight: 700, marginBottom: '1rem', fontSize: '0.9rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -409,17 +528,11 @@ export default function AIAdvisorPage() {
                   <div
                     key={s.title}
                     onClick={() => s.route && navigate(s.route)}
-                    style={{
-                      padding: '0.6rem 0.75rem',
-                      background: 'var(--surface-base)',
-                      border: '1px solid var(--surface-border)',
-                      borderRadius: '8px',
-                      cursor: s.route ? 'pointer' : 'default',
-                    }}
+                    style={{ padding: '0.6rem 0.75rem', background: 'var(--surface-base)', border: '1px solid var(--surface-border)', borderRadius: '8px', cursor: s.route ? 'pointer' : 'default' }}
                   >
                     <div style={{ fontSize: '0.78rem', fontWeight: 600, color: 'var(--text-primary)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
                       {s.title}
-                      {s.route && <ExternalLink size={10} style={{ color: 'var(--primary-light)', flexShrink: 0 }} />}
+                      {s.route && <ExternalLink size={10} style={{ color: accent, flexShrink: 0 }} />}
                     </div>
                     <div style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', marginTop: '0.2rem' }}>
                       {s.module}{s.route ? ` · ${s.route}` : ''}
