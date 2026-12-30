@@ -1,8 +1,10 @@
 import { getAuth } from 'firebase/auth';
 
-// Local dev: set VITE_KB_FN_URL=http://127.0.0.1:5001/karanarjun-pvt-ltd/us-central1/fiinnyAIKnowledgeQuery
-// Production: leave unset — Firebase Hosting rewrite at /api/ai/kb handles it
-const KB_FN_URL = import.meta.env.VITE_KB_FN_URL ?? '/api/ai/kb';
+// Override in .env.local for local dev:
+// VITE_KB_FN_URL=http://127.0.0.1:5001/karanarjun-pvt-ltd/us-central1/fiinnyAIKnowledgeQuery
+const KB_FN_URL =
+  import.meta.env.VITE_KB_FN_URL ??
+  'https://us-central1-karanarjun-pvt-ltd.cloudfunctions.net/fiinnyAIKnowledgeQuery';
 
 export interface KBSource {
   title: string;
