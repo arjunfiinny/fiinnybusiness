@@ -49,6 +49,11 @@
         "region": "asia-south1"
       },
       {
+        "source": "/api/ai/kb",
+        "function": "fiinnyAIKnowledgeQuery",
+        "region": "us-central1"
+      },
+      {
         "source": "/api/krishidukan/sync-inventory",
         "function": "syncKrishiDukanInventory",
         "region": "asia-south1"
