@@ -27,9 +27,12 @@ export interface SupportTicket {
     // ── Auto-captured identity (immutable by the user; enforced in rules) ──
     tenantId: string;
     businessName: string;
-    userId: string;      // Firebase Auth uid
+    userId: string;      // Firebase Auth uid — the ticket owner (rules scope reads by it)
     userName: string;
     userEmail: string;
+    // Creator's role id (users/{uid}.role) at the time of raising, verified by
+    // firestore.rules on create. Absent on tickets raised before it was captured.
+    userRole?: string;
     // ── Admin-managed fields (written only by the Super Admin) ──
     status: TicketStatus;
     adminResponse?: string;
@@ -56,7 +59,22 @@ export const TICKET_PRIORITY_OPTIONS: { value: TicketPriority; label: string }[]
     { value: 'urgent', label: 'Urgent' },
 ];
 
-export const TICKET_STATUS_OPTIONS: { value: TicketStatus; label: string }[] = [
+// Display labels for the built-in role ids (see BuiltInRole in AuthContext).
+// 'admin' is the business owner/manufacturer account; 'master' is the legacy
+// master-tenant role. Tenant custom roles ('role_<ts>') resolve via that
+// tenant's settings/customRoles doc instead.
+export const BUILT_IN_ROLE_LABELS: Record<string, string> = {
+    admin: 'Admin',
+    master: 'Admin',
+    analyst: 'Analyst',
+    sales: 'Sales',
+    retailer: 'Retailer',
+    shopkeeper: 'Shopkeeper',
+    manufacturer: 'Manufacturer',
+    customer: 'Customer',
+};
+
+export const TICKET_STATUS_OPTIONS:{ value: TicketStatus; label: string }[] = [
     { value: 'open',        label: 'Open' },
     { value: 'in_progress', label: 'In Progress' },
     { value: 'resolved',    label: 'Resolved' },

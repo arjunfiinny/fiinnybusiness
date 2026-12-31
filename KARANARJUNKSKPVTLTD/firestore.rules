@@ -328,25 +328,34 @@ service cloud.firestore {
     // Raised by authenticated business users from the ERP Help Center and handled
     // by the platform Super Admin. Kept as a dedicated root collection, separate
     // from payments, feedback, finance and audit logs.
-    //   • Read: the Super Admin reads every ticket; a tenant member reads ONLY
-    //     tickets belonging to their own tenant (the client query filters by
-    //     tenantId, which this per-document rule proves safe).
+    //   • Read: the Super Admin reads every ticket; a business user (any role)
+    //     reads ONLY tickets they raised themselves — same tenant AND userId ==
+    //     their uid. Colleagues in the same tenant cannot see each other's
+    //     tickets. The client query filters by tenantId + userId, which this
+    //     per-document rule proves safe. A ticket without userId is never
+    //     readable by a business user (fails closed).
     //   • Create: a tenant member may create a ticket ONLY for their own tenant,
     //     stamped with their own uid/email, starting as 'open' and with no admin
     //     fields — so identity, status and the admin response cannot be forged.
+    //     userRole is optional (older clients omit it) but, when present, must
+    //     equal the caller's role in their own users doc.
     //   • Update/Delete: Super Admin only. Business users can never mutate a ticket
     //     (protects status, priority and adminResponse from tampering).
     match /supportTickets/{ticketId} {
       allow read: if request.auth != null && (
         isSuperAdmin() ||
-        (getUserData() != null && resource.data.tenantId == getUserData().tenantId)
+        (getUserData() != null
+          && resource.data.tenantId == getUserData().tenantId
+          && resource.data.userId == request.auth.uid)
       );
       allow create: if request.auth != null && getUserData() != null
         && request.resource.data.tenantId == getUserData().tenantId
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.userEmail == request.auth.token.email
         && request.resource.data.status == 'open'
-        && !('adminResponse' in request.resource.data);
+        && !('adminResponse' in request.resource.data)
+        && (!('userRole' in request.resource.data)
+            || request.resource.data.userRole == getUserData().role);
       allow update, delete: if request.auth != null && isSuperAdmin();
     }
 

@@ -82,7 +82,8 @@ const EMPTY_FORM: FormState = {
 };
 
 export default function SupportTicketsPage() {
-    const { currentUser, userName, tenantId, tenantData } = useAuth();
+    const { currentUser, userName, userRole, tenantId, tenantData, isImpersonating } = useAuth();
+    const uid = currentUser?.uid;
     const { showToast } = useToast();
 
     const [tickets, setTickets] = useState<SupportTicket[]>([]);
@@ -92,17 +93,20 @@ export default function SupportTicketsPage() {
     const [showCreate, setShowCreate] = useState(false);
     const [selected, setSelected] = useState<SupportTicket | null>(null);
 
-    // Load this tenant's tickets. Rules restrict reads to the caller's own tenant,
-    // so a simple tenantId equality query is provably safe. Sorted client-side
-    // (newest first) to avoid needing a composite index.
+    // Load the caller's OWN tickets. Rules let a business user read only tickets
+    // of their tenant whose userId is their uid, so the query must carry both
+    // equality filters (equality-only, so no composite index is needed). The
+    // Super Admin viewing a business keeps the tenant-wide list it is authorised
+    // for. Sorted client-side (newest first).
     const loadTickets = useCallback(async () => {
-        if (!tenantId) return;
+        if (!tenantId || !uid) return;
         setLoading(true);
         setError(false);
         try {
             const snap = await getDocs(query(
                 collection(db, SUPPORT_TICKETS_COLLECTION),
                 where('tenantId', '==', tenantId),
+                ...(isImpersonating ? [] : [where('userId', '==', uid)]),
             ));
             const rows = snap.docs.map(d => ({ id: d.id, ...(d.data() as Omit<SupportTicket, 'id'>) }));
             rows.sort((a, b) => tsToMillis(b.createdAt) - tsToMillis(a.createdAt));
@@ -113,7 +117,7 @@ export default function SupportTicketsPage() {
         } finally {
             setLoading(false);
         }
-    }, [tenantId, showToast]);
+    }, [tenantId, uid, isImpersonating, showToast]);
 
     useEffect(() => { loadTickets(); }, [loadTickets]);
 
@@ -147,6 +151,8 @@ export default function SupportTicketsPage() {
                 userId: currentUser.uid,
                 userName: userName || currentUser.displayName || currentUser.email?.split('@')[0] || 'Member',
                 userEmail: currentUser.email || '',
+                // Role from the caller's users/{uid} doc; rules reject any other value.
+                ...(userRole ? { userRole } : {}),
                 ...(attachmentUrl ? { attachmentUrl, attachmentName } : {}),
                 createdAt: serverTimestamp(),
                 updatedAt: serverTimestamp(),
@@ -164,7 +170,8 @@ export default function SupportTicketsPage() {
     };
 
     return (
-        <div style={{ maxWidth: '960px', margin: '0 auto', padding: '2rem 1.25rem 4rem' }}>
+        // Full width like Worklist / Supplier Ledger: the shell's .main-content--full gives the side padding.
+        <div style={{ width: '100%', minWidth: 0, paddingBottom: '2rem' }}>
             {/* Header */}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '1rem', marginBottom: '1.5rem', flexWrap: 'wrap' }}>
                 <div>
