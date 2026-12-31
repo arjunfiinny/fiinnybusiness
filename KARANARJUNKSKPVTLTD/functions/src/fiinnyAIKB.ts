@@ -16,15 +16,6 @@ const GCP_PROJECT = process.env.GCLOUD_PROJECT || process.env.GOOGLE_CLOUD_PROJE
 const INDEX_PATH = "ai-kb/index.json";
 const META_PATH = "ai-kb/index-meta.json";
 
-const ALLOWED_ORIGINS = [
-  "https://karanarjun-pvt-ltd.web.app",
-  "https://karanarjun-pvt-ltd.firebaseapp.com",
-  "https://karanarjun.in",
-  "https://www.karanarjun.in",
-  "http://localhost:5173",
-  "http://localhost:3000",
-];
-
 // ─── Types ───────────────────────────────────────────────────────────────────
 
 interface VectorChunk {
@@ -295,7 +286,7 @@ ${contextBlocks}`;
 
 export const fiinnyAIKnowledgeQuery = onRequest(
   {
-    cors: ALLOWED_ORIGINS,
+    cors: true,
     secrets: [openAiKey],
     timeoutSeconds: 45,
     memory: "512MiB",
@@ -307,36 +298,37 @@ export const fiinnyAIKnowledgeQuery = onRequest(
       return;
     }
 
-    // ── 1. App Check (production only) ────────────────────────────────────────
-    const isProduction = process.env.FUNCTIONS_EMULATOR !== "true";
-    if (isProduction && !req.headers["x-firebase-appcheck"]) {
-      res.status(401).json({ error: "Unauthorized: App Check token missing" });
-      return;
-    }
-
-    // ── 2. Firebase ID token verification ─────────────────────────────────────
-    const authHeader = req.headers.authorization;
-    if (!authHeader?.startsWith("Bearer ")) {
-      res.status(401).json({ error: "Unauthorized: Firebase ID token required" });
-      return;
-    }
-    const idToken = authHeader.slice(7);
+    // ── 1. Firebase ID token verification ─────────────────────────────────────
+    const isEmulator = process.env.FUNCTIONS_EMULATOR === "true";
 
     let uid: string;
     let userRole = "analyst"; // conservative default
 
-    try {
-      const decoded = await getAuth().verifyIdToken(idToken);
-      uid = decoded.uid;
-
-      // Load role from Firestore users/{uid}
-      const userDoc = await getFirestore().doc(`users/${uid}`).get();
-      if (userDoc.exists) {
-        userRole = userDoc.data()?.role ?? "analyst";
+    if (isEmulator) {
+      // Skip token verification in local emulator — use uid from body or a dev default
+      uid = req.body?.uid || "dev-user";
+      userRole = "admin";
+    } else {
+      const authHeader = req.headers.authorization;
+      if (!authHeader?.startsWith("Bearer ")) {
+        res.status(401).json({ error: "Unauthorized: Firebase ID token required" });
+        return;
       }
-    } catch {
-      res.status(401).json({ error: "Unauthorized: invalid Firebase ID token" });
-      return;
+      const idToken = authHeader.slice(7);
+
+      try {
+        const decoded = await getAuth().verifyIdToken(idToken);
+        uid = decoded.uid;
+
+        // Load role from Firestore users/{uid}
+        const userDoc = await getFirestore().doc(`users/${uid}`).get();
+        if (userDoc.exists) {
+          userRole = userDoc.data()?.role ?? "analyst";
+        }
+      } catch {
+        res.status(401).json({ error: "Unauthorized: invalid Firebase ID token" });
+        return;
+      }
     }
 
     // ── 3. Input validation ───────────────────────────────────────────────────

@@ -4,7 +4,7 @@ import { getAuth } from 'firebase/auth';
 // VITE_KB_FN_URL=http://127.0.0.1:5001/karanarjun-pvt-ltd/us-central1/fiinnyAIKnowledgeQuery
 const KB_FN_URL =
   import.meta.env.VITE_KB_FN_URL ??
-  'https://us-central1-karanarjun-pvt-ltd.cloudfunctions.net/fiinnyAIKnowledgeQuery';
+  '/api/ai/kb';
 
 export interface KBSource {
   title: string;
@@ -28,7 +28,7 @@ export async function askKnowledgeBase(
     throw new Error('KB function URL not configured. Set VITE_KB_FN_URL in .env.local.');
   }
 
-  const token = await getAuth().currentUser?.getIdToken(false);
+  const token = await getAuth().currentUser?.getIdToken(true);
   if (!token) throw new Error('Not authenticated.');
 
   const res = await fetch(KB_FN_URL, {

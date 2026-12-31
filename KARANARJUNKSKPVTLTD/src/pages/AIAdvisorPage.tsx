@@ -36,7 +36,7 @@ const KB_QUICK_PROMPTS = [
   { label: '📊 Check outstanding', prompt: 'How do I check which retailers have outstanding payments?' },
 ];
 
-const CLOUD_FN_URL = 'https://us-central1-lifemap-72b21.cloudfunctions.net/karanArjunAIChat';
+const CLOUD_FN_URL = 'https://us-central1-karanarjun-pvt-ltd.cloudfunctions.net/karanArjunAIChat';
 
 async function buildBusinessContext(tenantId: string): Promise<string> {
   try {
