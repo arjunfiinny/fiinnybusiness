@@ -34,6 +34,36 @@
         "region": "asia-south1"
       },
       {
+        "source": "/api/krishidukan/link",
+        "function": "verifyAndLinkKrishiDukanAccount",
+        "region": "asia-south1"
+      },
+      {
+        "source": "/api/krishidukan/orders",
+        "function": "getKrishiDukanOrders",
+        "region": "asia-south1"
+      },
+      {
+        "source": "/api/krishidukan/unlink",
+        "function": "unlinkKrishiDukanAccount",
+        "region": "asia-south1"
+      },
+      {
+        "source": "/api/ai/kb",
+        "function": "fiinnyAIKnowledgeQuery",
+        "region": "us-central1"
+      },
+      {
+        "source": "/api/krishidukan/sync-inventory",
+        "function": "syncKrishiDukanInventory",
+        "region": "asia-south1"
+      },
+      {
+        "source": "/api/krishidukan/import-orders",
+        "function": "importKdOrders",
+        "region": "asia-south1"
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }

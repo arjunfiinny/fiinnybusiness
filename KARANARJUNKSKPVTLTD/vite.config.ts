@@ -9,7 +9,10 @@ export default defineConfig(({ mode }) => {
   // binding, so the direct cloudfunctions.net URL can't be called from a browser)
   // are proxied here in local dev — Vite does not serve Hosting rewrites itself.
   // `npm run dev:uat` → UAT project; `npm run dev` → production project.
-  const hostingOrigin = mode === 'uat'
+  // `npm run dev:local` → Firebase Hosting emulator on :5000 (applies firebase.json rewrites locally)
+  const hostingOrigin = mode === 'emulator'
+    ? 'http://localhost:5000'
+    : mode === 'uat'
     ? 'https://finny-erp-uat.web.app'
     : 'https://karanarjun-pvt-ltd.web.app';
 

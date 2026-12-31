@@ -77,7 +77,6 @@ env:
     # Rotated value lives in Secret Manager, never in this file.
     secret: CRON_SECRET
 
-
   # ─── Firebase Admin SDK ────────────────────────────────────────────────────
   - variable: FIREBASE_PROJECT_ID
     value: krishidukan-e8315
@@ -111,3 +110,5 @@ env:
 
   - variable: WA_APP_SECRET
     secret: WA_APP_SECRET
+  - variable: ERP_SERVICE_SECRET
+    secret: ERP_SERVICE_SECRET
